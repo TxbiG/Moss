@@ -1,9 +1,4 @@
-#include "Moss_GUI.h"
-
-
-
-
-
+#include <Moss/Moss_GUI.h>
 
 // Progressbar
 /*! @brief X.*/

@@ -1,8 +1,7 @@
 #ifndef MOSS_NAVIGATION_INTERNAL_H
 #define MOSS_NAVIGATION_INTERNAL_H
 
-
-#include <Moss/Moss_Navigation.h>
+#include "../navigation_intern.h"
 
 /*
 Recast/ - Navmesh generation

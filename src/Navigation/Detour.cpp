@@ -6,7 +6,8 @@
 #include <stdio.h>
 #include <new>
 
-#include <Moss/Navigation/navigation_intern.h>
+#include "../navigation_intern.h"
+
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
@@ -19,8 +20,7 @@ static unsigned short MESH_NULL_IDX = 0xffff;
 static dtAllocFunc* sAllocFunc = MOSS_MALLOC;
 static Moss_FreeFunc* sFreeFunc = MOSS_FREE;
 
-void dtAllocSetCustom(dtAllocFunc *allocFunc, Moss_FreeFunc *freeFunc)
-{
+void dtAllocSetCustom(dtAllocFunc *allocFunc, Moss_FreeFunc *freeFunc) {
 	sAllocFunc = allocFunc ? allocFunc : dtAllocDefault;
 	sFreeFunc = freeFunc ? freeFunc : MOSS_FREE;
 }

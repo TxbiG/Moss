@@ -2,7 +2,7 @@
 #include <string.h>
 #include <new>
 
-#include <Moss/Navigation/navigation_intern.h>
+#include "../navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
