@@ -42,15 +42,9 @@ bool Moss_AudioSpeakerOpen() {
     format.mFramesPerPacket = 1;
     format.mBytesPerPacket = 4;
 
-    OSStatus status = AudioQueueNewOutput(
-        &format,
+    OSStatus status = AudioQueueNewOutput(&format,
         nullptr, // callback optional
-        nullptr,
-        nullptr,
-        nullptr,
-        0,
-        &g_AudioQueue
-    );
+        nullptr, nullptr, nullptr, 0, &g_AudioQueue);
 
     return status == noErr;
 }

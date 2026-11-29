@@ -263,7 +263,7 @@ struct Material {};
 struct Mesh {float* vertices; unsigned int* indecies; GLuint VBO, EBO, VAO; size_t vertexCount, indexCount; Shader& shader; }
 struct Model {Mesh* meshes; size_t meshCount; Texture* textures; size_t textureCount; Shader& shader;};
 
-//typedef struct MeshInstance2 {Rect* mesh; TVecVec2> position; float rotation; Shader& shader;};
+//typedef struct MeshInstance2 {Moss_Rect* mesh; TVecVec2> position; float rotation; Shader& shader;};
 //typedef struct MeshInstance3 {Mesh* mesh; TVecVec3> position, rotation; Shader& shader;};
 
 struct Decal { GLuint textureID; Mat44 modelMatrix; Shader& shader; }
@@ -332,11 +332,11 @@ void VAO_Delete(GLuint& ID) { glDeleteVertexArrays(1, &ID); ID = 0; }
 */
 /*               2D drawing                */
 
-/*! @brief X. @param X X. @ingroup Rect. */
+/*! @brief X. @param X X. @ingroup Moss_Rect. */
 /*
-Rect* Moss_CreateRect(Moss_Renderer* renderer, Color color, Vec2 size)
+Moss_Rect* Moss_CreateRect(Moss_Renderer* renderer, Color color, Vec2 size)
 {
-    Rect* rect = (Rect*)malloc(sizeof(Rect));
+    Moss_Rect* rect = (Moss_Rect*)malloc(sizeof(Moss_Rect));
     float vertices[] = {
         // Positions       
         -0.5f, -0.5f, 0.0f, 
@@ -349,18 +349,18 @@ Rect* Moss_CreateRect(Moss_Renderer* renderer, Color color, Vec2 size)
 
     return Mesh_Create(vertices, indices, sizeof(vertices) / sizeof(float), sizeof(indices) / sizeof(unsigned int));
 }*/
-/*! @brief X. @param X X. @ingroup Rect. */
+/*! @brief X. @param X X. @ingroup Moss_Rect. */
 //void Moss_PresentRect();
-/*! @brief X. @param X X. @ingroup Rect. */
+/*! @brief X. @param X X. @ingroup Moss_Rect. */
 //void Moss_RemoveRect();
 
 
-/*! @brief X. @param X X. @ingroup Texture Rect. */
-//Rect* Moss_CreateTextureRect(Moss_Renderer* renderer, Moss_Texture2 texture, Vec2 size);
-/*! @brief X. @param X X. @ingroup Texture Rect. */
+/*! @brief X. @param X X. @ingroup Texture Moss_Rect. */
+//Moss_Rect* Moss_CreateTextureRect(Moss_Renderer* renderer, Moss_Texture2 texture, Vec2 size);
+/*! @brief X. @param X X. @ingroup Texture Moss_Rect. */
 //void Moss_PresentTextureRect();
-/*! @brief X. @param X X. @ingroup Texture Rect. */
-//void Moss_RemoveTextureRect(Moss_Renderer* renderer, Rect* rect) { free(rect); }
+/*! @brief X. @param X X. @ingroup Texture Moss_Rect. */
+//void Moss_RemoveTextureRect(Moss_Renderer* renderer, Moss_Rect* rect) { free(rect); }
 
 // Mesh / Geometry
 /*! @brief X. @param X X. @ingroup Mesh. */
@@ -397,12 +397,12 @@ Mesh* Moss_CreateMesh(Moss_Renderer* renderer, Moss_Texture2 texture, const char
 /*! @brief X. @param X X. @ingroup X. */
 //void Moss_RemoveMeshInstances(Moss_Renderer* renderer, Mesh* mesh) { free(mesh); }
 
-/*! @brief X. @param X X. @ingroup Rect Instances. */
+/*! @brief X. @param X X. @ingroup Moss_Rect Instances. */
 //void Moss_CreateRectInstances(Moss_Renderer* renderer, const char* path);
-/*! @brief X. @param X X. @ingroup Rect Instances. */
-//void Moss_PresentRectInstances(Moss_Renderer* renderer, Rect* mesh);
-/*! @brief X. @param X X. @ingroup Rect Instances. */
-//void Moss_RemoveRectInstances(Moss_Renderer* renderer, Rect* mesh) { free(mesh); }
+/*! @brief X. @param X X. @ingroup Moss_Rect Instances. */
+//void Moss_PresentRectInstances(Moss_Renderer* renderer, Moss_Rect* mesh);
+/*! @brief X. @param X X. @ingroup Moss_Rect Instances. */
+//void Moss_RemoveRectInstances(Moss_Renderer* renderer, Moss_Rect* mesh) { free(mesh); }
 
 // Primitives
 /*! @brief X. @param X X. @ingroup X. */

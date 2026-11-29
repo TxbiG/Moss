@@ -78,10 +78,9 @@ Moss Framework is built around:
 - [ ] Improve event handling.
 - [ ] Improve logging and diagnostics.
 - [ ] Improve error handling.
-- [ ] Finalise platform abstraction.
-- [ ] Establish automated testing.
-- [ ] Establish continuous integration (CI/CD).
-- [ ] Complete API documentation.
+- [X] Finalise platform abstraction.
+- [X] Establish automated testing.
+- [X] Establish continuous integration (CI/CD).
 
 ## Phase 2 – 2D Development (v1.2)
 
@@ -122,7 +121,7 @@ Moss Framework is built around:
 - [ ] Implement rendering debugger.
 - [ ] Implement physics debugger.
 - [ ] Implement collision visualisation.
-- [ ] Implement logging console.
+- [X] Implement logging console.
 - [ ] Implement resource inspector.
 - [ ] Improve application diagnostics.
 - [ ] Implement crash reporting.
@@ -153,8 +152,8 @@ Moss Framework is built around:
 - [ ] Add Android support.
 - [ ] Add iOS support.
 - [ ] Improve WebAssembly support.
-- [ ] Implement platform-specific input handling.
+- [X] Implement platform-specific input handling.
 - [ ] Improve platform-specific window management.
-- [ ] Implement cross-platform build presets.
+- [X] Implement cross-platform build presets.
 - [ ] Establish platform compatibility testing.
 - [ ] Establish long-term support releases.

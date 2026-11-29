@@ -95,14 +95,14 @@ protected:
 }
 struct [[nodiscard]] MOSS_API TextureRect : public SurfaceRect {
     TextureRect(float x, float y, float width, float height, Texture texture);
-    TextureRect(Rect rect, Texture texture);
+    TextureRect(Moss_Rect rect, Texture texture);
 
     Texture texture;    // Texture2D
 };
 
 struct [[nodiscard]] MOSS_API ColorRect : public SurfaceRect {
     ColorRect(float x, float y, float width, float height, Color color);
-    ColorRect(Rect rect, Color color);
+    ColorRect(Moss_Rect rect, Color color);
 
     Color color;
 };
@@ -110,8 +110,8 @@ struct [[nodiscard]] MOSS_API ColorRect : public SurfaceRect {
 
 // Can be used for sprite atlases
 struct [[nodiscard]] MOSS_API Sprite2D : public SurfaceRect {
-    Sprite2D(Rect rect, Texture texture);
-    Sprite2D(Rect rect, Texture texture, Texture normal);
+    Sprite2D(Moss_Rect rect, Texture texture);
+    Sprite2D(Moss_Rect rect, Texture texture, Texture normal);
 
     Texture2D texture;
     Texture2D normal;

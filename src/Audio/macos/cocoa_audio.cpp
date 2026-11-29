@@ -194,14 +194,14 @@ void AudioStream::play() {
     std::lock_guard<std::mutex> lock(audioMutex);
     if (!playing) {
         playing = true;
-        activeStreams.push_back(this);
+        g_activeStreams.push_back(this);
     }
 }
 
 void AudioStream::stop() {
     std::lock_guard<std::mutex> lock(audioMutex);
     playing = false;
-    activeStreams.erase(std::remove(activeStreams.begin(), activeStreams.end(), this), activeStreams.end());
+    g_activeStreams.erase(std::remove(g_activeStreams.begin(), g_activeStreams.end(), this), activeStreams.end());
 }
 
 

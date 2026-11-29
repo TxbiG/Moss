@@ -225,9 +225,9 @@ int main()
 
         //quadRenderer.render(texture);
 
-        //Rect screen = { 50, 50, 800, 600 };
+        //Moss_Rect screen = { 50, 50, 800, 600 };
         //BeginCenterContainer(screen);
-            //Rect rootRect = { -100, -150, 200, 300 };
+            //Moss_Rect rootRect = { -100, -150, 200, 300 };
             //BeginVContainer(screen, 50.0f);
                 //if (Button("Play", nullptr, camera.getViewProjectionMatrix())) { printf("h"); }
                 //if (Button("Quit", nullptr, camera.getViewProjectionMatrix())) { printf("h"); }

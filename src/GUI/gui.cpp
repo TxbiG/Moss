@@ -372,7 +372,7 @@ MOSS_API void          ColorConvertHSVtoRGB(float h, float s, float v, float& ou
 // Main
 MOSS_API Moss_GuiIO&      GetIO();                                    // access the Moss_GuiIO structure (mouse/keyboard/gamepad inputs, tMoss_e, various configuration options/flags)
 MOSS_API Moss_GuiPlatformIO& GetPlatformIO();                         // access the Moss_GuiPlatformIO structure (mostly hooks/functions to connect to platform/renderer and OS Clipboard, Moss_E etc.)
-MOSS_API Moss_Style&   GetStyle();                                 // access the Style structure (colors, sizes). Always use PushStyleColor(), PushStyleVar() to modify style mid-frame!
+MOSS_API Moss_Style&   GetStyle();                                 // access the Moss_Style structure (colors, sizes). Always use PushStyleColor(), PushStyleVar() to modify style mid-frame!
 MOSS_API void          Moss_GUIBeginFrame();                       // start a new Dear Moss_Gui frame, you can submit any command from this point until Render()/EndFrame().
 MOSS_API void          Moss_GUIEndFrame();                         // ends the Dear Moss_Gui frame. automatically called by Render(). If you don't need to render data (skipping rendering) you may call EndFrame() without Render()... but you'll have wasted CPU already! If you don't need to render, better to not create any windows and not call NewFrame() at all!
 MOSS_API void          Render();                                   // ends the Dear Moss_Gui frame, finalize the draw data. You can then get call GetDrawData().
@@ -416,7 +416,7 @@ MOSS_API float         CalcItemWidth();                                         
 MOSS_API void          PushTextWrapPos(float wrap_local_pos_x = 0.0f);                 // push word-wrapping position for Text*() commands. < 0.0f: no wrapping; 0.0f: wrap to end of window (or column); > 0.0f: wrap at 'wrap_pos_x' position in window local space
 MOSS_API void          PopTextWrapPos();
 
-// Style read access
+// Moss_Style read access
     // - Use the ShowStyleEditor() function to interactively see/edit the colors.
 MOSS_API Moss_Font*       GetFont();                                                      // get current font
 MOSS_API float         GetFontSize();                                                  // get current font size (= height in pixels) of current font with current scale applied

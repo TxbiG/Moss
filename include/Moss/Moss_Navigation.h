@@ -97,24 +97,15 @@
 
 // TODO Clean up Header. Fix bmin and bmax to AABB3 for SIMD. convert recast to C++ v17
 
-
-
-//typedef uint32_t Moss_AgentID;
-
 //struct Moss_RecastCrowdAgent2D;
 //struct Moss_RecastCrowdAgent3D;
-
 //struct Moss_RecastCrowd2D;
 //struct Moss_RecastCrowd3D;
-
-
 //Moss_NavAgent2D
 //Moss_NavAgant3D
-
 //class Moss_NavLink2D;
 //class Moss_NavObsticale2D;
 //class Moss_NavRegion2D;
-
 //class Moss_NavLink3D;
 //class Moss_NavObsticale3D;
 //class Moss_NavRegion3D;
@@ -2877,6 +2868,7 @@ private:
 };
 
 
+/////////////////////////////////////////////////////////////////
 
 struct Moss_RecastCrowdAgent2DSettings {
 	float radius;                  // Agent radius (world units)
@@ -3027,11 +3019,9 @@ public:
 				   
 	void addSegment(const float* p, const float* q);
 
-	int sampleVelocityGrid(const float* pos, const float rad, const float vmax,
-						   const float* vel, const float* dvel, float* nvel, const Moss_RecastObstacleAvoidanceSettings* params, Moss_RecastObstacleAvoidanceDebugData* debug = 0);
+	int sampleVelocityGrid(const float* pos, const float rad, const float vmax, const float* vel, const float* dvel, float* nvel, const Moss_RecastObstacleAvoidanceSettings* params, Moss_RecastObstacleAvoidanceDebugData* debug = 0);
 
-	int sampleVelocityAdaptive(const float* pos, const float rad, const float vmax, const float* vel, const float* dvel, float* nvel,
-							   const Moss_RecastObstacleAvoidanceSettings* params,  Moss_RecastObstacleAvoidanceDebugData* debug = 0);
+	int sampleVelocityAdaptive(const float* pos, const float rad, const float vmax, const float* vel, const float* dvel, float* nvel, const Moss_RecastObstacleAvoidanceSettings* params, Moss_RecastObstacleAvoidanceDebugData* debug = 0);
 	
 	inline int getObstacleCircleCount() const { return m_ncircles; }
 	const Moss_RecastObstacleCircle* getObstacleCircle(const int i) { return &m_circles[i]; }
@@ -3046,8 +3036,7 @@ private:
 
 	void prepare(const float* pos, const float* dvel);
 
-	float processSample(const float* vcand, const float cs, const float* pos, const float rad,
-						const float* vel, const float* dvel, const float minPenalty, Moss_RecastObstacleAvoidanceDebugData* debug);
+	float processSample(const float* vcand, const float cs, const float* pos, const float rad, const float* vel, const float* dvel, const float minPenalty, Moss_RecastObstacleAvoidanceDebugData* debug);
 
 	Moss_RecastObstacleAvoidanceSettings m_params;
 	float m_invHorizTime;
@@ -3229,34 +3218,5 @@ struct Moss_RecastTileCacheAlloc {
 //  @param[in,out]	data		The tile data array.
 //  @param dataSize	The size of the data array.
 bool dtTileCacheHeaderSwapEndian(uint8_t* data, const int dataSize);
-
-////////////////////////////////////////////////////////////////////////////
-void duDebugDrawNavMesh(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh, uint8_t flags);
-void duDebugDrawNavMeshWithClosedList(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh, const Moss_RecastNavMeshQuery& query, uint8_t flags);
-void duDebugDrawNavMeshNodes(struct duDebugDraw* dd, const Moss_RecastNavMeshQuery& query);
-void duDebugDrawNavMeshBVTree(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh);
-void duDebugDrawNavMeshPortals(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh);
-void duDebugDrawNavMeshPolysWithFlags(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh, const uint16_t polyFlags, const uint32_t col);
-void duDebugDrawNavMeshPoly(struct duDebugDraw* dd, const Moss_RecastNavMesh& mesh, Moss_RecastPolyRef ref, const uint32_t col);
-void duDebugDrawTileCacheLayerAreas(struct duDebugDraw* dd, const dtTileCacheLayer& layer, const float cs, const float ch);
-void duDebugDrawTileCacheLayerRegions(struct duDebugDraw* dd, const dtTileCacheLayer& layer, const float cs, const float ch);
-void duDebugDrawTileCacheContours(duDebugDraw* dd, const struct dtTileCacheContourSet& lcset, const float* orig, const float cs, const float ch);
-void duDebugDrawTileCachePolyMesh(duDebugDraw* dd, const struct dtTileCachePolyMesh& lmesh, const float* orig, const float cs, const float ch);
-void duDebugDrawTriMesh(struct duDebugDraw* dd, const float* verts, int nverts, const int* tris, const float* normals, int ntris, const uint8_t* flags, const float texScale);
-void duDebugDrawTriMeshSlope(struct duDebugDraw* dd, const float* verts, int nverts, const int* tris, const float* normals, int ntris, const float walkableSlopeAngle, const float texScale);
-void duDebugDrawHeightfieldSolid(struct duDebugDraw* dd, const struct Moss_RecastHeightfield& hf);
-void duDebugDrawHeightfieldWalkable(struct duDebugDraw* dd, const struct Moss_RecastHeightfield& hf);
-void duDebugDrawCompactHeightfieldSolid(struct duDebugDraw* dd, const struct Moss_RecastCompactHeightfield& chf);
-void duDebugDrawCompactHeightfieldRegions(struct duDebugDraw* dd, const struct Moss_RecastCompactHeightfield& chf);
-void duDebugDrawCompactHeightfieldDistance(struct duDebugDraw* dd, const struct Moss_RecastCompactHeightfield& chf);
-void duDebugDrawHeightfieldLayer(duDebugDraw* dd, const struct Moss_RecastHeightfieldLayer& layer, const int idx);
-void duDebugDrawHeightfieldLayers(duDebugDraw* dd, const struct Moss_RecastHeightfieldLayerSet& lset);
-void duDebugDrawHeightfieldLayersRegions(duDebugDraw* dd, const struct Moss_RecastHeightfieldLayerSet& lset);
-void duDebugDrawRegionConnections(struct duDebugDraw* dd, const struct Moss_RecastContourSet& cset, const float alpha = 1.0f);
-void duDebugDrawRawContours(struct duDebugDraw* dd, const struct Moss_RecastContourSet& cset, const float alpha = 1.0f);
-void duDebugDrawContours(struct duDebugDraw* dd, const struct Moss_RecastContourSet& cset, const float alpha = 1.0f);
-void duDebugDrawPolyMesh(struct duDebugDraw* dd, const struct Moss_RecastPolyMesh& mesh);
-void duDebugDrawPolyMeshDetail(struct duDebugDraw* dd, const struct Moss_RecastPolyMeshDetail& dmesh);
-////////////////////////////////////////////////////////////////////////////
 
 #endif // MOSS_RECASTNAVIGATION_H

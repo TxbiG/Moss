@@ -1,7 +1,7 @@
 #ifndef MOSS_WIN32_AUDIO_H
 #define MOSS_WIN32_AUDIO_H
 
-#include "./audio_intern.h"
+#include "../audio_intern.h"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -80,7 +80,7 @@ struct AudioStream2D {
 
     Float2 position {0, 0};
 
-    DistanceModel distanceModel = DistanceModel::Linear;
+    DistanceModel distanceModel = DistanceModel::LINEAR;
 };
 
 struct AudioStream3D { 
@@ -92,7 +92,7 @@ struct AudioStream3D {
     float pan;
     float dopplerScale;
     float maxDistance = 100.0f;
-    DistanceModel distanceModel = DistanceModel::Linear;
+    DistanceModel distanceModel = DistanceModel::LINEAR;
 };
 
 

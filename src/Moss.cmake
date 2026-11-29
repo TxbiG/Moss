@@ -57,18 +57,18 @@ endif()
 #     exclude list.
 # -----------------------------------------------------------------------------
 
-# Headers - not compiled (add_library below only takes MOSS_SRC_FILES), kept
-# around so they show up as part of the target in IDEs / can be installed.
-file(GLOB_RECURSE MOSS_HEADER_FILES CONFIGURE_DEPENDS
-	"${MOSS_ROOT_INCLUDE}/*.h"
-	"${MOSS_ROOT_INCLUDE}/*.inl"
-)
-
 # ---- Core sources: platform- and backend-independent ----
 file(GLOB_RECURSE MOSS_SRC_FILES CONFIGURE_DEPENDS
-	"${MOSS_ROOT}/Physics/*.cpp"
+	"${MOSS_ROOT}/stdinc/*.cpp"
+	#"${MOSS_ROOT}/Physics/*.cpp"
+	"${MOSS_ROOT}/Skeleton/Skeleton.cpp"
+	"${MOSS_ROOT}/Geomatry/*.cpp"
+	"${MOSS_ROOT}/GUI/*.cpp"
+	"${MOSS_ROOT}/Resources/*.cpp"
 	"${MOSS_ROOT}/TriangleSplitter/*.cpp"
-	#"${MOSS_ROOT}/Navigation/*.cpp"
+	"${MOSS_ROOT}/Navigation/*.cpp"
+	"${MOSS_ROOT}/XR/*.cpp"
+	"${MOSS_ROOT}/Network/*.cpp"
 )
 
 # OpenXR is a native platform/runtime integration.
@@ -78,14 +78,6 @@ if(NOT EMSCRIPTEN)
         file(GLOB_RECURSE MOSS_XR_FILES CONFIGURE_DEPENDS "${MOSS_ROOT}/XR/*.cpp")
         list(APPEND MOSS_SRC_FILES ${MOSS_XR_FILES})
     endif()
-
-
-	# Generic audio backend (non-platform-specific). Non-recursive glob so it
-	# doesn't reach into Audio/xaudio, Audio/linux, Audio/macos.
-	file(GLOB MOSS_AUDIO_GENERIC_FILES CONFIGURE_DEPENDS
-		"${MOSS_ROOT}/Audio/*.cpp"
-	)
-	list(APPEND MOSS_SRC_FILES ${MOSS_AUDIO_GENERIC_FILES})
 
 	# Files that exist on disk but should stay out of the build (mirrors what
 	# was previously commented out). Add to this list instead of re-commenting
@@ -100,14 +92,11 @@ if(WIN32)
 	file(GLOB_RECURSE MOSS_PLATFORM_FILES CONFIGURE_DEPENDS
 		"${MOSS_ROOT}/Platform/windows/*.h"
 		"${MOSS_ROOT}/Platform/windows/*.cpp"
-	)
-	file(GLOB_RECURSE MOSS_AUDIO_PLATFORM_FILES CONFIGURE_DEPENDS
-		"${MOSS_ROOT}/Audio/xaudio/*.h"
-		"${MOSS_ROOT}/Audio/xaudio/*.cpp"
+		"${MOSS_ROOT}/Audio/windows/*.h"
+		"${MOSS_ROOT}/Audio/windows/*.cpp"
 	)
 	list(APPEND MOSS_SRC_FILES
 		${MOSS_PLATFORM_FILES}
-		${MOSS_AUDIO_PLATFORM_FILES}
 	)
 elseif(EMSCRIPTEN)
 	# Browser-specific platform/audio implementation lives in MossJS.
@@ -143,8 +132,6 @@ elseif(APPLE)
 	file(GLOB_RECURSE MOSS_PLATFORM_FILES CONFIGURE_DEPENDS
 		"${MOSS_ROOT}/Platform/apple/mac/*.h"
 		"${MOSS_ROOT}/Platform/apple/mac/*.mm"
-	)
-	file(GLOB_RECURSE MOSS_AUDIO_PLATFORM_FILES CONFIGURE_DEPENDS
 		"${MOSS_ROOT}/Audio/macos/*.h"
 		"${MOSS_ROOT}/Audio/macos/*.cpp"
 	)

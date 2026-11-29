@@ -28,10 +28,10 @@ std::vector<AudioStream*> g_activeStreams;
 
 static AudioSpec_t g_outputSpec { AudioFormat::UNKNOWN, 0, 0 };
 
-Float2* g_activeListener2D;
-Float2* g_activeListenerVelocity2D;
-Float3* g_activeListener3D;
-Float3* g_activeListenerVelocity3D;
+Vec2* g_activeListener2D;
+Vec2* g_activeListenerVelocity2D;
+Vec3* g_activeListener3D;
+Vec3* g_activeListenerVelocity3D;
 
 /*              Reminder
 * IMMDeviceEnumerator: an interface in the Windows MMDevice API that provides methods for enumerating (listing) multimedia device resources, specifically audio endpoint devices
@@ -43,8 +43,8 @@ Float3* g_activeListenerVelocity3D;
 * IMMEndpoint: Represents an audio endpoint device.
 */
 
-void SetAudioListener2D(Float2* position) { g_activeListener2D = position; }
-void SetAudioListener3D(Float3* position) { g_activeListener3D = position; }
+void SetAudioListener2D(Vec2* position) { g_activeListener2D = position; }
+void SetAudioListener3D(Vec3* position) { g_activeListener3D = position; }
 void SetAudioListenerVelocity3D(Float3* velocity) { g_activeListenerVelocity3D = velocity; }
 
 // Helpers
@@ -144,18 +144,18 @@ static const char* AudioFormatName(AudioFormat format)
 }
 
 
-bool Moss_Init_Audio() {
+int Moss_Init_Audio() {
     HRESULT hr;
 
     // 1. Initialize COM
     hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (FAILED(hr)) return false;
+    if (FAILED(hr)) return 0;
 
     // 2. Create XAudio2 engine
     hr = XAudio2Create(&g_xaudio2, 0, XAUDIO2_DEFAULT_PROCESSOR);
     if (FAILED(hr)) {
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 3. Create MMDeviceEnumerator
@@ -164,7 +164,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 4. Get default **render** endpoint (for speakers/headset layout!)
@@ -176,7 +176,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 5. Activate IAudioClient for the render endpoint
@@ -190,7 +190,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 6. Get the mix format
@@ -204,7 +204,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 7. Fill output spec from render format
@@ -223,7 +223,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 9. Get default **microphone** device (for voice input)
@@ -236,7 +236,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 10. Activate IAudioClient for capture
@@ -251,7 +251,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 11. Get microphone mix format (not used in g_outputSpec!)
@@ -269,7 +269,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
     constexpr REFERENCE_TIME CAPTURE_BUFFER_TIME = 10 * 1000 * 1000; // 1 second
     hr = g_audioClient->Initialize(AUDCLNT_SHAREMODE_SHARED, 0, CAPTURE_BUFFER_TIME, 0, capFormat, nullptr);
@@ -286,7 +286,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 12. Get capture client
@@ -303,7 +303,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     // 13. Start capturing
@@ -322,7 +322,7 @@ bool Moss_Init_Audio() {
         g_xaudio2->Release();
         g_xaudio2 = nullptr;
         CoUninitialize();
-        return false;
+        return 0;
     }
 
     return true;
@@ -637,12 +637,11 @@ void Moss_AudioStream2DPlay(AudioStream2D* audiostream) {
     if (FAILED(hr)) { MOSS_ERROR("SetVolume failed %08X", hr); return; }
 }
 
-void Moss_AudioStream2DStop(AudioStream2D* audiostream) { Moss_AudioStreamStop(audiostream->stream) }
-
+void Moss_AudioStream2DStop(AudioStream2D* audiostream) { Moss_AudioStreamStop(audiostream->stream); }
 
 void Moss_AudioStream2DSetVolume(AudioStream2D* audiostream, float volume) { }
 
-void Moss_AudioStream2DSetPitch(AudioStream2D* audiostream, float pitch) { }
+void Moss_AudioStream2DSetPitch(AudioStream3D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
 
 void Moss_AudioStream2DSetLoop(AudioStream2D* audiostream, bool loop) { }
 
@@ -693,14 +692,14 @@ void Moss_AudioStream3DPlay(AudioStream3D* audiostream) {
     hr = audiostream->stream.sourceVoice->SetVolume(1.0f); // global volume here
     if (FAILED(hr)) { MOSS_ERROR("SetVolume failed %08X", hr); return; }
 
-    audiostream->stream.play();
+    Moss_AudioStreamPlay(audiostream->stream);
 }
 
-void Moss_AudioStream3DStop(AudioStream3D* audiostream) { audiostream->stream.stop() }
+void Moss_AudioStream3DStop(AudioStream3D* audiostream) { Moss_AudioStreamStop(audiostream->stream); }
 
-void Moss_AudioStream3DSetVolume(AudioStream3D* audiostream, float volume) { audiostream->stream. }
+void Moss_AudioStream3DSetVolume(AudioStream3D* audiostream, float volume) { audiostream->stream; }
 
-void Moss_AudioStream3DSetPitch(AudioStream3D* audiostream, float pitch) { }
+void Moss_AudioStream3DSetPitch(AudioStream3D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
 
 void Moss_AudioStream3DSetLoop(AudioStream3D* audiostream, bool loop) { }
 
@@ -716,33 +715,80 @@ void Moss_AudioStream3DRemove(AudioStream3D* audiostream) { }
 
 // Listeners
 
-AudioListener2D* Moss_AudioCreateAudioListener2D() { }
+AudioListener2D* Moss_AudioCreateAudioListener2D() {
+    auto* listener = new AudioListener2D{};
+    listener->position = Vec2::Zero();
+    listener->velocity = Vec2::Zero();
+    listener->active = false;
+    return listener;
+}
 
-AudioListener3D* Moss_AudioCreateAudioListener3D() { }
+AudioListener3D* Moss_AudioCreateAudioListener3D() {
+    auto* listener = new AudioListener3D{};
+    listener->position = Vec3::Zero();
+    listener->velocity = Vec3::Zero();
+    listener->active = false;
+    return listener;
+}
 
-RayAudioListener2D* Moss_AudioCreateRayAudioListener2D() { }
+RayAudioListener2D* Moss_AudioCreateRayAudioListener2D() {
+    auto* listener = new RayAudioListener2D{};
+    listener->position = Vec2::Zero();
+    listener->velocity = Vec2::Zero();
+    listener->active = false;
+    return listener;
+}
 
-RayAudioListener3D* Moss_AudioCreateRayAudioListener3D() { }
+RayAudioListener3D* Moss_AudioCreateRayAudioListener3D() {
+    auto* listener = new RayAudioListener3D{};
+    listener->position = Vec3::Zero();
+    listener->velocity = Vec3::Zero();
+    listener->active = false;
+    return listener;
+}
 
 
-void Moss_AudioRemoveAudioListener2D(AudioListener2D* listener) { }
+void Moss_AudioRemoveAudioListener2D(AudioListener2D* listener) {
+    if (!listener) return;
+    if (g_activeListener2D) g_activeListener2D = nullptr;
+    if (g_activeListenerVelocity2D == &listener->velocity) g_activeListenerVelocity2D = nullptr;
+    delete listener;
+}
 
-void Moss_AudioRemoveAudioListener3D(AudioListener3D* listener) { }
+void Moss_AudioRemoveAudioListener3D(AudioListener3D* listener) {
+    if (!listener) return;
+    if (g_activeListener3D) g_activeListener3D = nullptr;
+    if (g_activeListenerVelocity3D == &listener->velocity) g_activeListenerVelocity3D = nullptr;
+    delete listener;
+}
 
-void Moss_AudioRemoveRayAudioListener2D(RayAudioListener2D* listener) { }
+void Moss_AudioRemoveRayAudioListener2D(RayAudioListener2D* listener) { Moss_AudioRemoveAudioListener2D(listener); }
+void Moss_AudioRemoveRayAudioListener3D(RayAudioListener3D* listener) { Moss_AudioRemoveAudioListener3D(listener); }
 
-void Moss_AudioRemoveRayAudioListener3D(RayAudioListener3D* listener) { }
 
 
-void Moss_AudioActivateAudioListener2D(AudioListener2D* listener, bool activate) { }
+void Moss_AudioActivateAudioListener2D(AudioListener2D* listener, bool activate) {
+    if (!listener) return;
+    listener->active = activate;
+    g_activeListener2D = activate ? &listener->position : nullptr;
+    g_activeListenerVelocity2D = activate ? &listener->velocity : nullptr;
+}
 
-void Moss_AudioActivateAudioListener3D(AudioListener3D* listener, bool activate) { }
+void Moss_AudioActivateAudioListener3D(AudioListener3D* listener, bool activate) {
+    if (!listener) return;
+    listener->active = activate;
+    g_activeListener3D = activate ? &listener->position : nullptr;
+    g_activeListenerVelocity3D = activate ? &listener->velocity : nullptr;
+}
 
-void Moss_AudioActivateRayAudioListener2D(RayAudioListener2D* listener, bool activate) { }
+void Moss_AudioActivateRayAudioListener2D(RayAudioListener2D* listener, bool activate) { Moss_AudioActivateAudioListener2D(listener, activate); }
+void Moss_AudioActivateRayAudioListener3D(RayAudioListener3D* listener, bool activate) { Moss_AudioActivateAudioListener3D(listener, activate); }
 
-void Moss_AudioActivateRayAudioListener3D(RayAudioListener3D* listener, bool activate) { }
-
-void Moss_AudioListenerSetOrientation(AudioListener3D* listener, const Vec3& forward, const Vec3& up) { }
+void Moss_AudioListenerSetOrientation(AudioListener3D* listener, const Vec3& forward, const Vec3& up) {
+    (void)listener;
+    (void)forward;
+    (void)up;
+}
 
 
 void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData) { }
@@ -1140,25 +1186,10 @@ void Moss_AudioStream2DPlay(AudioStream2D* audiostream) {
     if (FAILED(hr)) { MOSS_ERROR("SetVolume failed %08X", hr); return; }
 }
 
-void Moss_AudioStream2DStop(AudioStream2D* audiostream) { Moss_AudioStreamStop(audiostream->stream) }
-
-
-void Moss_AudioStream2DSetVolume(AudioStream2D* audiostream, float volume) { }
-
-void Moss_AudioStream2DSetPitch(AudioStream2D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
 void Moss_AudioStream2DSetPlaybackRate(AudioStream2D* audiostream, float rate) { if (audiostream) Moss_AudioStreamSetPlaybackRate(&audiostream->stream, rate); }
 void Moss_AudioStream2DSetPan(AudioStream2D* audiostream, float pan) { if (audiostream) { audiostream->pan = std::clamp(pan, -1.0f, 1.0f); Moss_AudioStreamSetPan(&audiostream->stream, audiostream->pan); } }
 
 void Moss_AudioStream2DSetLoop(AudioStream2D* audiostream, bool loop) { if (audiostream) Moss_AudioStreamSetLoop(&audiostream->stream, loop); }
-
-void Moss_AudioStream3DSetPosition(AudioStream2D* audiostream) { }
-
-void Moss_AudioStream3DSetVelocity(AudioStream2D* audiostream) { }
-
-void Moss_AudioStream3DSetMaxDistance(AudioStream2D* audiostream) { }
-
-void Moss_AudioStream2DRemove(AudioStream2D* audiostream) { }
-
 
 AudioStream3D* Moss_AudioStream3DCreate() { }
 
@@ -1201,112 +1232,6 @@ void Moss_AudioStream3DPlay(AudioStream3D* audiostream) {
     audiostream->stream.play();
 }
 
-void Moss_AudioStream3DStop(AudioStream3D* audiostream) { audiostream->stream.stop() }
-
-void Moss_AudioStream3DSetVolume(AudioStream3D* audiostream, float volume) { audiostream->stream. }
-
-void Moss_AudioStream3DSetPitch(AudioStream3D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
 void Moss_AudioStream3DSetPlaybackRate(AudioStream3D* audiostream, float rate) { if (audiostream) Moss_AudioStreamSetPlaybackRate(&audiostream->stream, rate); }
 void Moss_AudioStream3DSetPan(AudioStream3D* audiostream, float pan) { if (audiostream) { audiostream->pan = std::clamp(pan, -1.0f, 1.0f); Moss_AudioStreamSetPan(&audiostream->stream, audiostream->pan); } }
-
-void Moss_AudioStream3DSetLoop(AudioStream3D* audiostream, bool loop) { if (audiostream) Moss_AudioStreamSetLoop(&audiostream->stream, loop); }
-
-void Moss_AudioStream3DSetPosition(AudioStream3D* audiostream) { }
-
-void Moss_AudioStream3DSetVelocity(AudioStream3D* audiostream) { }
-
-void Moss_AudioStream3DSetMaxDistance(AudioStream3D* audiostream) { }
-
-void Moss_AudioStream3DSetDistanceModel(AudioStream3D* stream, DistanceModel model) { }
-
-void Moss_AudioStream3DRemove(AudioStream3D* audiostream) { }
-
-// Listeners
-
-AudioListener2D* Moss_AudioCreateAudioListener2D() {
-    auto* listener = new AudioListener2D{};
-    listener->position = Vec2::Zero();
-    listener->velocity = Vec2::Zero();
-    listener->active = false;
-    return listener;
-}
-
-AudioListener3D* Moss_AudioCreateAudioListener3D() {
-    auto* listener = new AudioListener3D{};
-    listener->position = Vec3::Zero();
-    listener->velocity = Vec3::Zero();
-    listener->active = false;
-    return listener;
-}
-
-RayAudioListener2D* Moss_AudioCreateRayAudioListener2D() {
-    auto* listener = new RayAudioListener2D{};
-    listener->position = Vec2::Zero();
-    listener->velocity = Vec2::Zero();
-    listener->active = false;
-    return listener;
-}
-
-RayAudioListener3D* Moss_AudioCreateRayAudioListener3D() {
-    auto* listener = new RayAudioListener3D{};
-    listener->position = Vec3::Zero();
-    listener->velocity = Vec3::Zero();
-    listener->active = false;
-    return listener;
-}
-
-
-void Moss_AudioRemoveAudioListener2D(AudioListener2D* listener) {
-    if (!listener) return;
-    if (g_activeListener2D == &listener->position) g_activeListener2D = nullptr;
-    if (g_activeListenerVelocity2D == &listener->velocity) g_activeListenerVelocity2D = nullptr;
-    delete listener;
-}
-
-void Moss_AudioRemoveAudioListener3D(AudioListener3D* listener) {
-    if (!listener) return;
-    if (g_activeListener3D == &listener->position) g_activeListener3D = nullptr;
-    if (g_activeListenerVelocity3D == &listener->velocity) g_activeListenerVelocity3D = nullptr;
-    delete listener;
-}
-
-void Moss_AudioRemoveRayAudioListener2D(RayAudioListener2D* listener) {
-    Moss_AudioRemoveAudioListener2D(listener);
-}
-
-void Moss_AudioRemoveRayAudioListener3D(RayAudioListener3D* listener) {
-    Moss_AudioRemoveAudioListener3D(listener);
-}
-
-
-void Moss_AudioActivateAudioListener2D(AudioListener2D* listener, bool activate) {
-    if (!listener) return;
-    listener->active = activate;
-    g_activeListener2D = activate ? &listener->position : nullptr;
-    g_activeListenerVelocity2D = activate ? &listener->velocity : nullptr;
-}
-
-void Moss_AudioActivateAudioListener3D(AudioListener3D* listener, bool activate) {
-    if (!listener) return;
-    listener->active = activate;
-    g_activeListener3D = activate ? &listener->position : nullptr;
-    g_activeListenerVelocity3D = activate ? &listener->velocity : nullptr;
-}
-
-void Moss_AudioActivateRayAudioListener2D(RayAudioListener2D* listener, bool activate) {
-    Moss_AudioActivateAudioListener2D(listener, activate);
-}
-
-void Moss_AudioActivateRayAudioListener3D(RayAudioListener3D* listener, bool activate) {
-    Moss_AudioActivateAudioListener3D(listener, activate);
-}
-
-void Moss_AudioListenerSetOrientation(AudioListener3D* listener, const Vec3& forward, const Vec3& up) {
-    (void)listener;
-    (void)forward;
-    (void)up;
-}
-
-
-void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData) { }
 */

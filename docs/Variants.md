@@ -112,7 +112,7 @@ Rect();
 
 ## iRect
 ```cpp
-Recti();
+Moss_Recti();
 ```
 | Variable | Operator |
 | --- | --- |

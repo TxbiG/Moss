@@ -35,6 +35,7 @@
 #include <Moss/Variants/Vector/Int4.h>
 #include <Moss/Variants/Vector/Double2.h>
 #include <Moss/Variants/Vector/Double4.h>
+#include <Moss/Variants/Rect.h>
 
 // - Plot Graphs 2D & 3D (https://github.com/epezent/Moss_plot) (https://github.com/brenocq/Moss_plot3d)
 // - Bezier Curve (https://github.com/ocornut/Moss_gui/issues/786)
@@ -58,7 +59,7 @@ typedef int Moss_GuiDataType;
 struct Moss_GuiInputTextCallbackData;
 typedef int (*Moss_GuiInputTextCallback)(Moss_GuiInputTextCallbackData* data);
 
-struct Style {
+struct Moss_Style {
     float  windowRounding = 4.0f;
     float  itemSpacing    = 4.0f;
     Color  colWindowBg    = Color(40,40,40,230);
@@ -107,19 +108,19 @@ MOSS_API void          EndWindowChild();
 
 // Containers
 /*! @brief X. @param x.*/
-MOSS_API void          BeginContainer(Rect& rect);
+MOSS_API void          BeginContainer(Moss_Rect& rect);
 /*! @brief X. @param x.*/
 MOSS_API void          EndContainer();
 /*! @brief X. @param x.*/
-MOSS_API void          BeginVContainer(Rect& rect, float spacing = 50.0f);
+MOSS_API void          BeginVContainer(Moss_Rect& rect, float spacing = 50.0f);
 /*! @brief X. @param x.*/
 MOSS_API void          EndVContainer();
 /*! @brief X. @param x.*/
-MOSS_API void          BeginHContainer(Rect& rect, float spacing = 50.0f);
+MOSS_API void          BeginHContainer(Moss_Rect& rect, float spacing = 50.0f);
 /*! @brief X. @param x.*/
 MOSS_API void          EndHContainer();
 /*! @brief X. @param x.*/
-MOSS_API void          BeginCenterContainer(Rect& rect);
+MOSS_API void          BeginCenterContainer(Moss_Rect& rect);
 /*! @brief X. @param x.*/
 MOSS_API void          EndCenterContainer();
 /*! @brief X. @param x.*/
@@ -164,10 +165,10 @@ MOSS_API void          TextLinkOpenURL(const char* label, const char* url = NULL
 
 // Button Types
 /*! @brief X.*/
-MOSS_API bool          Button(const char* label, const Rect* rectPtr, const Mat44& vpMatrix, float defaultWidth = 100.0f, float defaultHeight = 24.0f);
+MOSS_API bool          Button(const char* label, const Moss_Rect* rectPtr, const Mat44& vpMatrix, float defaultWidth = 100.0f, float defaultHeight = 24.0f);
 MOSS_API bool          ToggleSwitch(bool active);
 MOSS_API bool          RadioButton(const char* label, bool active);
-MOSS_API bool          Checkbox(const char* label, bool* value, const Rect* rectPtr, const Mat44& vpMatrix, float defaultSize = 20.0f);
+MOSS_API bool          Checkbox(const char* label, bool* value, const Moss_Rect* rectPtr, const Mat44& vpMatrix, float defaultSize = 20.0f);
 
 
 // Sliders

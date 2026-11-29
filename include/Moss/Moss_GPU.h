@@ -102,13 +102,6 @@ struct ComputeShader;
 struct ComputeQueue;
 struct ComputeBuffer;
 
-struct Moss_Rect {
-    int32_t x = 0;
-    int32_t y = 0;
-    int32_t w = 0;
-    int32_t h = 0;
-};
-
 struct Moss_GPUViewport {
     float x = 0.0f;
     float y = 0.0f;

@@ -4,8 +4,8 @@
 #include <Moss/Moss_GUI.h>
 #include <Moss/Moss_Platform.h>
 
-struct VContainer { Rect area; float cursorY; float spacing; };
-struct HContainer { Rect area; float cursorX; float spacing; };
+struct VContainer { Moss_Rect area; float cursorY; float spacing; };
+struct HContainer { Moss_Rect area; float cursorX; float spacing; };
 
 static std::vector<VContainer> g_vStack;
 static std::vector<HContainer> g_hStack;
@@ -14,9 +14,9 @@ static std::vector<HContainer> g_hStack;
 static std::vector<Float2> g_offsetStack;     // Vec2 is {float x,y}
 static Float2 g_currentOffset   = {0.f, 0.f}; // applied to every widget rect
 
-inline bool rectContains(const Rect& rect, float mouse_x, float mouse_y) { return mouse_x >= rect.x && mouse_x <= rect.x + rect.width && mouse_y >= rect.y && mouse_y <= rect.y + rect.height; }
+inline bool rectContains(const Moss_Rect& rect, float mouse_x, float mouse_y) { return mouse_x >= rect.x && mouse_x <= rect.x + rect.width && mouse_y >= rect.y && mouse_y <= rect.y + rect.height; }
 
-static bool GetNextWidgetRectV(float requestedHeight, Rect* outRect)
+static bool GetNextWidgetRectV(float requestedHeight, Moss_Rect* outRect)
 {
     if (g_vStack.empty())
         return false;
@@ -39,7 +39,7 @@ static bool GetNextWidgetRectV(float requestedHeight, Rect* outRect)
 
 
 
-static bool GetNextWidgetRectH(float width, Rect* out)
+static bool GetNextWidgetRectH(float width, Moss_Rect* out)
 {
     if (g_hStack.empty()) return false;
     auto& c = g_hStack.back();
@@ -62,7 +62,7 @@ Float2 GetCurrentOffset() {
 }
 
 
-inline Rect ApplyOffset(const Rect& r)
+inline Moss_Rect ApplyOffset(const Moss_Rect& r)
 {
     return { r.x + g_currentOffset.x,
              r.y + g_currentOffset.y,

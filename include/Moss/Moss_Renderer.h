@@ -81,6 +81,7 @@
 #include <Moss/Variants/Vector/Vec2.h>
 #include <Moss/Variants/Vector/Vec3.h>
 #include <Moss/Variants/Math/Real.h>
+#include <Moss/Variants/Rect.h>
 
 /* ======================================================
  * Forward Declerations
@@ -461,20 +462,20 @@ struct OmniLight3D {
 
 struct SurfaceColor {
     Color color;
-    Rect resource_set;
+    Moss_Rect resource_set;
     Moss_PipelineState* pipeline;
 };
 struct SurfaceRect {
     Color color;
     Texture* texture;
-    Rect resource_set;
+    Moss_Rect resource_set;
     Moss_PipelineState* pipeline;
 };
 
 struct SurfaceRectInstance {
     Color color;
     Texture* texture;
-    Rect resource_set;
+    Moss_Rect resource_set;
     Moss_PipelineState* pipeline;
     float transform[16]; /* column-major mat4 */
 };
@@ -535,7 +536,7 @@ struct FogVolume {
 
 struct Sprite2D {
     Texture* texture;
-    Rect rect;
+    Moss_Rect rect;
     Moss_PipelineState* pipeline;
     float rotation;
     Float2 uv_min;
@@ -1059,6 +1060,15 @@ MOSS_API void Moss_RendererDrawConeInstanced3D(Moss_Renderer* renderer, float he
 MOSS_API void Moss_RendererDrawMarkerInstanced3D(Moss_Renderer* renderer, float size, RMat44* transform, Color& Colour, uint32_t count);
 /*! @brief Queue many instances of one 3D transform gizmo. @param renderer Renderer receiving the gizmos. @param size Shared axis size. @param instances Per-instance transform (color is ignored; axes use fixed colors). @param count Number of instances. @ingroup Renderer Debug/Utils. */
 MOSS_API void Moss_RendererDrawGizmoInstanced3D(Moss_Renderer* renderer, float size, RMat44* transform, uint32_t count);
+
+//MOSS_API void Moss_RendererDrawHeightfield3D();
+
+MOSS_API void Moss_RendererDrawFilledTriangle3D(Moss_Renderer* renderer, const Vec3* p0, const Vec3* p1, const Vec3* p2, Color color);
+// Or even better, a batched mesh/triangle drawer for Recast's vertex buffers:
+MOSS_API void Moss_RendererDrawTriangleBatch3D(Moss_Renderer* renderer, const Vec3* vertices, const Color* colors, uint32_t vertex_count, bool filled);
+
+MOSS_API void Moss_RendererSetDebugDepthTest(Moss_Renderer* renderer, bool enabled);
+
 #endif
 
 //===========================================================

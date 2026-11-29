@@ -6,7 +6,7 @@
 // Containers
 // -----------------------------------------------------------------------------
 
-void BeginVContainer(Rect& rect, float spacing)
+void BeginVContainer(Moss_Rect& rect, float spacing)
 {
     if (!g_vStack.empty())
     {
@@ -24,7 +24,7 @@ void BeginVContainer(Rect& rect, float spacing)
 
 void EndVContainer() { if(g_vStack.empty()) { return; } g_vStack.pop_back(); }
 
-MOSS_API void BeginHContainer(Rect& rect, float spacing)
+MOSS_API void BeginHContainer(Moss_Rect& rect, float spacing)
 {
     // Inherit from parent V or H if present
     if (!g_hStack.empty())
@@ -41,7 +41,7 @@ MOSS_API void BeginHContainer(Rect& rect, float spacing)
 MOSS_API void EndHContainer() { if(g_hStack.empty()) return; g_hStack.pop_back(); }
 
 
-MOSS_API void BeginCenterContainer(Rect& rect)
+MOSS_API void BeginCenterContainer(Moss_Rect& rect)
 {
     PushOffset({ rect.x + rect.width * 0.5f, rect.y + rect.height * 0.5f });
 }
@@ -53,7 +53,7 @@ MOSS_API void EndCenterContainer() { PopOffset(); }
 // Widgets
 // -----------------------------------------------------------------------------
 MOSS_API bool Button(const char* label,
-                     const Rect* rectPtr,
+                     const Moss_Rect* rectPtr,
                      const Mat44& vpMatrix,
                      float defaultWidth,
                      float defaultHeight)
@@ -61,7 +61,7 @@ MOSS_API bool Button(const char* label,
     // ──────────────────────────────────────────────────────────────────
     // 1. Resolve rectangle
     // ──────────────────────────────────────────────────────────────────
-    Rect rect;
+    Moss_Rect rect;
 
     if (rectPtr)                                  // explicit placement
     {
@@ -111,7 +111,7 @@ MOSS_API bool Button(const char* label,
     return clicked;
 }
 
-bool Checkbox(const char* label, bool* value, const Rect& rect, const Mat44& vpMatrix) {
+bool Checkbox(const char* label, bool* value, const Moss_Rect& rect, const Mat44& vpMatrix) {
     bool isHovered = rectContains(rect, io.mouse_x, io.mouse_y);
     bool clicked = false;
 
