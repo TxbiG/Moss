@@ -9,7 +9,7 @@
 MOSS_SUPPRESS_WARNINGS_END
 
 // Define macro to declare functions for a specific primitive type
-#define MOSS_DECLARE_PRIMITIVE(name)																\
+#define MOSS_DECLARE_PRIMITIVE(name)															\
 	bool	OSIsType(name *, int inArrayDepth, EOSDataType inDataType, const char *inClassName) \
 	{																							\
 		return inArrayDepth == 0 && inDataType == EOSDataType::T_##name;						\

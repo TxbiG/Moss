@@ -18,6 +18,8 @@ ID3D11DeviceContext* context;
 IDXGISwapChain* swapChain;
 #endif
 
+#include "win32_platform.h"
+
 // TODO: convert YUYV (Linux) or RGB32 (Windows) into consistent format (like RGB24)
 // Video capture frames report their native pixel layout through Moss_VideoCaptureFrame::format.
 
@@ -46,7 +48,7 @@ LRESULT CALLBACK KeyboardGrabProc(int nCode, WPARAM wParam, LPARAM lParam) {
     return CallNextHookEx(nullptr, nCode, wParam, lParam);
 }
 #ifdef MOSS_USE_OPENGL
-#include <gl/glad.h>
+#include <glad/gl/glad.h>
 #include <GL/gl.h>
 typedef HGLRC (WINAPI *PFN_wglCreateContext)(HDC hdc);
 typedef BOOL  (WINAPI *PFN_wglDeleteContext)(HGLRC hglrc);
@@ -132,12 +134,8 @@ typedef BOOL (APIENTRY *PFNWGLSWAPINTERVALEXTPROC)(int interval);
 static PFNWGLSWAPINTERVALEXTPROC wglSwapIntervalEXT = NULL;
 #endif // PFNWGLSWAPINTERVALEXTPROC
 
-#include "win32_platform.h"
-
 static HDC dc;
-
 static wchar_t g_highSurrogate = 0;
-
 RECT rect;
 
 
@@ -199,12 +197,10 @@ static void QueueTextCharacter(wchar_t value)
     if (codepoint != 0u) g_textInput.push_back(codepoint);
 }
 
-static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
-{
+static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam) {
 	PAINTSTRUCT ps;
 
-	switch (message)
-	{
+	switch (message) {
     case WM_CLOSE:
         isRunning = false;
         DestroyWindow(hWnd);
@@ -310,6 +306,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
 
 Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Monitor* monitor, Moss_Window* share) {
     hInstance = GetModuleHandleA(nullptr);
+
     WNDCLASS wc = {0};
     wc.lpfnWndProc = WndProc;
     wc.hInstance = hInstance;
@@ -318,12 +315,10 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     wc.lpszClassName = title;
     if (!RegisterClassA(&wc)) { MOSS_ERROR("Failed to register window class"); return NULL; }
 
-    Moss_Window* window = (Moss_Window*) malloc(sizeof(Moss_Window));
-
+    HWND handle = nullptr;
     #if defined(MOSS_GRAPHICS_DIRECTX) || defined(MOSS_GRAPHICS_VULKAN)
-    if (!window) { return NULL; }
-    HWND handle = CreateWindowExA(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, 100, 100, width, height, NULL, NULL, hInstance, NULL);
-    window->handle = handle;
+    handle = CreateWindowExA(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, 100, 100, width, height, NULL, NULL, hInstance, NULL);
+    if (!handle) { return nullptr; }
     #endif // MOSS_USE_DIRECTX
 
     #ifdef MOSS_USE_OPENGL
@@ -383,18 +378,17 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     width += borderRect.right - borderRect.left;
     height += borderRect.bottom - borderRect.top;
 
-    window->handle = CreateWindowExA(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, 100, 100, width, height, NULL, NULL, wc.hInstance, NULL);
-    if (!window->handle) {
+    handle = CreateWindowExA(0, wc.lpszClassName, title, WS_OVERLAPPEDWINDOW, 100, 100, width, height, NULL, NULL, wc.hInstance, NULL);
+    if (!handle) {
         MOSS_ERROR("Failed to create real window");
         return NULL;
     }
 
-    dc = GetDC(window->handle);
+    dc = GetDC(handle);
     if (!dc) { MOSS_ERROR("Failed to getDC"); return NULL; }
 
     // Set attribs only once here
-    const int pixelAttribs[] =
-    {
+    const int pixelAttribs[] = {
       WGL_DRAW_TO_WINDOW_ARB, 1,
       WGL_SUPPORT_OPENGL_ARB, 1,
       WGL_DOUBLE_BUFFER_ARB,  1,
@@ -412,9 +406,7 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     if(!wglChoosePixelFormatARB(dc, pixelAttribs,
                                 0, // Float List
                                 1, // Max Formats
-                                &pixelFormat,
-                                &numPixelFormats))
-    {
+                                &pixelFormat, &numPixelFormats)) {
       MOSS_ERROR(0, "Failed to wglChoosePixelFormatARB");
       return NULL;
     }
@@ -422,8 +414,7 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     PIXELFORMATDESCRIPTOR pfd = {0};
     DescribePixelFormat(dc, pixelFormat, sizeof(PIXELFORMATDESCRIPTOR), &pfd);
 
-    if(!SetPixelFormat(dc, pixelFormat, &pfd))
-    {
+    if(!SetPixelFormat(dc, pixelFormat, &pfd)) {
       MOSS_ERROR(0, "Failed to SetPixelFormat");
       return NULL;
     }
@@ -448,8 +439,14 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     }
     #endif // MOSS_USE_OPENGL
 
+    Moss_Window* window = (Moss_Window*) malloc(sizeof(Moss_Window));
+    //Moss_Window* window = new (std::nothrow) Moss_Window{};
+
+    window->handle = handle;
     window->width = width;
     window->height = height;
+    //window->monitor = monitor;
+    //window->share = share;
 
     g_width = width;
     g_height = height;
@@ -700,15 +697,9 @@ void Moss_SetWindowMode(Moss_Window* window, Moss_WindowFlags flags) {
         DWORD preference = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &preference, sizeof(preference));
     }
-    if (flags == Moss_WindowFlags::EXCLUDE_FROM_CAPTURE) {
-        SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
-    }
-    if (flags == Moss_WindowFlags::HIDDEN) {
-        ShowWindow(hwnd, SW_HIDE);
-    }
-    if (flags == Moss_WindowFlags::SHOWN) {
-        ShowWindow(hwnd, SW_SHOW);
-    }
+    if (flags == Moss_WindowFlags::EXCLUDE_FROM_CAPTURE) { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE); }
+    if (flags == Moss_WindowFlags::HIDDEN) { ShowWindow(hwnd, SW_HIDE); }
+    if (flags == Moss_WindowFlags::SHOWN) { ShowWindow(hwnd, SW_SHOW); }
     if (flags == Moss_WindowFlags::BORDERLESS) {
         LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
         style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
@@ -721,12 +712,8 @@ void Moss_SetWindowMode(Moss_Window* window, Moss_WindowFlags flags) {
         SetWindowLongPtrW(hwnd, GWL_STYLE, style);
         SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
-    if (flags == Moss_WindowFlags::MAXIMIZED) {
-        ShowWindow(hwnd, SW_MAXIMIZE);
-    }
-    if (flags == Moss_WindowFlags::MINIMIZED) {
-        ShowWindow(hwnd, SW_RESTORE);
-    }
+    if (flags == Moss_WindowFlags::MAXIMIZED) { ShowWindow(hwnd, SW_MAXIMIZE); }
+    if (flags == Moss_WindowFlags::MINIMIZED) { ShowWindow(hwnd, SW_RESTORE); }
     if (flags == Moss_WindowFlags::MOUSE_GRABBED) {
         RECT rect;
         GetClientRect(hwnd, &rect);
@@ -737,58 +724,12 @@ void Moss_SetWindowMode(Moss_Window* window, Moss_WindowFlags flags) {
         RECT screenRect{ topLeft.x, topLeft.y, bottomRight.x, bottomRight.y };
         ClipCursor(&screenRect);
     }
-    if (flags == Moss_WindowFlags::INPUT_FOCUS) {
-        SetFocus(hwnd);
-    }
-    if (flags == Moss_WindowFlags::MOUSE_FOCUS) {
-        SetCapture(hwnd);
-    }
-    if (flags == Moss_WindowFlags::ALWAYS_ON_TOP) {
-        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    }
+    if (flags == Moss_WindowFlags::INPUT_FOCUS) { SetFocus(hwnd); }
+    if (flags == Moss_WindowFlags::MOUSE_FOCUS) { SetCapture(hwnd); }
+    if (flags == Moss_WindowFlags::ALWAYS_ON_TOP) { SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
     if (flags == Moss_WindowFlags::KEYBOARD_GRABBED) {
-        if (g_keyboardHook) {
-            UnhookWindowsHookEx(g_keyboardHook);
-        }
+        if (g_keyboardHook) { UnhookWindowsHookEx(g_keyboardHook); }
         g_keyboardGrabWindow = hwnd;
         g_keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, KeyboardGrabProc, GetModuleHandleW(nullptr), 0);
     }
 }
-
-
-/*
-
-void Moss_GetMouseWheelDelta(float* x, float* y) {
-    if (x) *x = g_mouseWheelX;
-    if (y) *y = g_mouseWheelY;
-    g_mouseWheelX = 0.0f;
-    g_mouseWheelY = 0.0f;
-}
-
-uint32_t Moss_GetTextInput(uint32_t* codepoints, uint32_t capacity) {
-    if (!codepoints || capacity == 0) return 0;
-    const uint32_t count = static_cast<uint32_t>(std::min<size_t>(g_textInput.size(), capacity));
-    std::copy_n(g_textInput.begin(), count, codepoints);
-    g_textInput.erase(g_textInput.begin(), g_textInput.begin() + count);
-    return count;
-}
-
-bool Moss_IsWindowFocused(Moss_Window* window) {
-    const HWND target = window ? window->handle : handle;
-    return target != nullptr && GetFocus() == target;
-}
-
-bool Moss_SetWindowAlwaysOnTop(Moss_Window* window, bool enabled) {
-    if (!window || !window->handle) return false;
-    return SetWindowPos(window->handle, enabled ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) != FALSE;
-}
-
-bool Moss_SetWindowBorderless(Moss_Window* window, bool enabled) {
-    if (!window || !window->handle) return false;
-    LONG_PTR style = GetWindowLongPtrW(window->handle, GWL_STYLE);
-    if (enabled) style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU);
-    else style |= WS_OVERLAPPEDWINDOW;
-    SetWindowLongPtrW(window->handle, GWL_STYLE, style);
-    return SetWindowPos(window->handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) != FALSE;
-}
-*/

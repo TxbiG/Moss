@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2021 Jorrit Rouwe
 // SPDX-License-Identifier: MIT
 
+
 #include <Moss/Resources/ObjectStream/ObjectStreamOut.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamTextOut.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryOut.h>
 #include <Moss/Resources/ObjectStream/TypeDeclarations.h>
+#include <Moss/Variants/TMap.h>
 
 #ifdef MOSS_OBJECT_STREAM
 

@@ -2256,6 +2256,22 @@ typedef int  (MOSS_CALL *MOSS_CompareCallback_r)(void* userdata, const void* a, 
     typedef struct { __m128 lo, hi; }  Moss_Simd256f;
     typedef struct { __m128d lo, hi; } Moss_Simd256d;
     typedef struct { __m128i lo, hi; } Moss_Simd256i;
+#elif defined(__e2k__)
+    /* Elbrus (MCST LCC) translates x86 SSE/AVX intrinsics natively via x86intrin.h */
+    #include <e2kintrin.h>
+    #include <x86intrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    #if defined(__AVX2__) || defined(__AVX__)
+        typedef __m256  Moss_Simd256f;
+        typedef __m256d Moss_Simd256d;
+        typedef __m256i Moss_Simd256i;
+    #else
+        typedef struct { __m128 lo, hi; }  Moss_Simd256f;
+        typedef struct { __m128d lo, hi; } Moss_Simd256d;
+        typedef struct { __m128i lo, hi; } Moss_Simd256i;
+    #endif
 #elif defined(__ARM_NEON)
     #include <arm_neon.h>
     typedef float32x4_t Moss_Simd128f;
@@ -2264,6 +2280,50 @@ typedef int  (MOSS_CALL *MOSS_CompareCallback_r)(void* userdata, const void* a, 
     typedef struct { float32x4_t lo, hi; } Moss_Simd256f;
     typedef struct { float64x2_t lo, hi; } Moss_Simd256d;
     typedef struct { int32x4_t lo, hi; }   Moss_Simd256i;
+#elif defined(__loongarch_asx)
+    /* LoongArch 256-bit LASX (also implies 128-bit LSX) */
+    #include <lsxintrin.h>
+    #include <lasxintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef __m256  Moss_Simd256f;
+    typedef __m256d Moss_Simd256d;
+    typedef __m256i Moss_Simd256i;
+#elif defined(__loongarch_sx)
+    /* LoongArch 128-bit LSX */
+    #include <lsxintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef struct { __m128 lo, hi; }  Moss_Simd256f;
+    typedef struct { __m128d lo, hi; } Moss_Simd256d;
+    typedef struct { __m128i lo, hi; } Moss_Simd256i;
+#elif defined(__powerpc__) && (defined(__VSX__) || defined(__ALTIVEC__))
+    #include <altivec.h>
+    /* Prevent <altivec.h> macros from breaking C++ std::vector or standard bool */
+    #undef vector
+    #undef pixel
+    #undef bool
+    typedef __vector float Moss_Simd128f;
+    typedef __vector int   Moss_Simd128i;
+    #if defined(__VSX__)
+        typedef __vector double Moss_Simd128d;
+    #else
+        /* Classic AltiVec lacks native 64-bit double vectors */
+        typedef struct { double v[2]; } Moss_Simd128d;
+    #endif
+    typedef struct { Moss_Simd128f lo, hi; } Moss_Simd256f;
+    typedef struct { Moss_Simd128d lo, hi; } Moss_Simd256d;
+    typedef struct { Moss_Simd128i lo, hi; } Moss_Simd256i;
+#elif defined(__riscv) && defined(__riscv_v_intrinsic) && (__riscv_v_intrinsic >= 1000000)
+    #include <riscv_vector.h>
+    typedef vfloat32m1_t Moss_Simd128f;
+    typedef vfloat64m1_t Moss_Simd128d;
+    typedef vint32m1_t   Moss_Simd128i;
+    typedef vfloat32m2_t Moss_Simd256f;
+    typedef vfloat64m2_t Moss_Simd256d;
+    typedef vint32m2_t   Moss_Simd256i;
 #else
     typedef struct { float v[4]; }    Moss_Simd128f;
     typedef struct { double v[2]; }   Moss_Simd128d;
@@ -2359,13 +2419,120 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b);
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b);
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b);
 
-
 // ============================================================================
 // High-End Register Scales (256-Bit / AVX2 Variations)
 // ============================================================================
 MOSS_INLINE Moss_Simd256i Moss_Simd256_i_Add(Moss_Simd256i a, Moss_Simd256i b);
 MOSS_INLINE Moss_Simd256f Moss_Simd256_f_Add(Moss_Simd256f a, Moss_Simd256f b);
 MOSS_INLINE Moss_Simd256d Moss_Simd256_d_Add(Moss_Simd256d a, Moss_Simd256d b);
+
+
+
+
+typedef enum Moss_RandomStatus {
+    MOSS_RANDOM_STATUS_OK = 0,
+    MOSS_RANDOM_STATUS_INVALID_ARGUMENT = 1,
+    MOSS_RANDOM_STATUS_OUT_OF_MEMORY = 2,
+    MOSS_RANDOM_STATUS_SYSTEM_FAILURE = 3,
+    MOSS_RANDOM_STATUS_UNSUPPORTED = 4,
+    MOSS_RANDOM_STATUS_INVALID_STATE = 5
+} Moss_RandomStatus;
+
+typedef enum Moss_RandomAlgorithm {
+    MOSS_RANDOM_ALGORITHM_INVALID = -1,
+    MOSS_RANDOM_ALGORITHM_PCG32 = 0,
+    MOSS_RANDOM_ALGORITHM_XOSHIRO256SS = 1,
+    MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 = 2,
+    MOSS_RANDOM_ALGORITHM_SPLITMIX64 = 3
+} Moss_RandomAlgorithm;
+
+typedef struct Moss_RandomGenerator Moss_RandomGenerator;
+
+#define MOSS_RANDOM_STATE_VERSION 1u
+#define MOSS_RANDOM_STATE_WORD_COUNT 8u
+
+typedef struct Moss_RandomState {
+    uint32_t version;
+    uint32_t algorithm;
+    uint64_t words[MOSS_RANDOM_STATE_WORD_COUNT];
+    uint32_t auxiliary[4];
+    uint32_t has_normal_spare;
+    double normal_spare;
+} Moss_RandomState;
+
+/* Optional physical/hardware TRNG integration supplied by the application. */
+typedef Moss_RandomStatus (*Moss_RandomTrueProviderFn)(void* user_data, void* destination, size_t size);
+
+typedef struct Moss_RandomTrueProvider {
+    Moss_RandomTrueProviderFn fill_bytes;
+    void* user_data;
+} Moss_RandomTrueProvider;
+
+/* -------------------------------------------------------------------------- */
+/* Entropy, true-random providers, and cryptographically secure random bytes.  */
+/* -------------------------------------------------------------------------- */
+/*
+ * Fills bytes from the operating system's cryptographic random service:
+ * Windows: BCryptGenRandom
+ * macOS:   SecRandomCopyBytes
+ * Linux:   getrandom(), with /dev/urandom fallback when getrandom is unavailable
+ *
+ * Suitable for seeding PRNGs. This is not a promise of raw physical TRNG bytes.
+ */
+MOSS_API Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size);
+/* Secure random bytes for keys, tokens, nonces, and security-sensitive values. */
+MOSS_API Moss_RandomStatus Moss_RandomSecureBytes(void* destination, size_t size);
+
+/*
+ * Calls an application-supplied hardware TRNG provider. This function does not
+ * silently fall back to the OS source: a missing/failed hardware provider fails.
+ */
+MOSS_API Moss_RandomStatus Moss_RandomTrueBytes(const Moss_RandomTrueProvider* provider, void* destination, size_t size);
+MOSS_API Moss_RandomStatus Moss_RandomGetSystemSeed(uint64_t* out_seed);
+
+/* -------------------------------------------------------------------------- */
+/* Generator lifecycle and deterministic stream creation.                     */
+/* -------------------------------------------------------------------------- */
+MOSS_API Moss_RandomStatus Moss_RandomCreate(Moss_RandomAlgorithm algorithm, uint64_t seed, uint64_t sequence, Moss_RandomGenerator** out_generator);
+MOSS_API Moss_RandomStatus Moss_RandomCreateFromSystemEntropy(Moss_RandomAlgorithm algorithm, uint64_t sequence, Moss_RandomGenerator** out_generator);
+
+/* Derives a stable independent seed from a master seed and numeric stream ID. */
+MOSS_API uint64_t Moss_RandomDeriveSeed(uint64_t master_seed, uint64_t stream_id);
+MOSS_API Moss_RandomStatus Moss_RandomCreateStream(Moss_RandomAlgorithm algorithm, uint64_t master_seed, uint64_t stream_id, Moss_RandomGenerator** out_generator);
+
+/* Named stream IDs use stable FNV-1a hashing, not std::hash. */
+MOSS_API Moss_RandomStatus Moss_RandomCreateNamedStream(Moss_RandomAlgorithm algorithm, uint64_t master_seed, const char* stream_name, Moss_RandomGenerator** out_generator);
+MOSS_API void Moss_RandomDestroy(Moss_RandomGenerator* generator);
+MOSS_API Moss_RandomStatus Moss_RandomReseed(Moss_RandomGenerator* generator, uint64_t seed, uint64_t sequence);
+MOSS_API Moss_RandomAlgorithm Moss_RandomGetAlgorithm(const Moss_RandomGenerator* generator);
+
+/* -------------------------------------------------------------------------- */
+/* Raw deterministic PRNG output.                                             */
+/* -------------------------------------------------------------------------- */
+MOSS_API Moss_RandomStatus Moss_RandomNextU32(Moss_RandomGenerator* generator, uint32_t* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomNextU64(Moss_RandomGenerator* generator, uint64_t* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomGetState(const Moss_RandomGenerator* generator, Moss_RandomState* out_state);
+MOSS_API Moss_RandomStatus Moss_RandomSetState(Moss_RandomGenerator* generator, const Moss_RandomState* state);
+
+/* -------------------------------------------------------------------------- */
+/* Distributions and simple selection helpers.                                */
+/* -------------------------------------------------------------------------- */
+MOSS_API Moss_RandomStatus Moss_RandomRangeU32(Moss_RandomGenerator* generator, uint32_t minimum, uint32_t maximum, uint32_t* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomRangeU64(Moss_RandomGenerator* generator, uint64_t minimum, uint64_t maximum, uint64_t* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomRangeI32(Moss_RandomGenerator* generator, int32_t minimum, int32_t maximum, int32_t* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomRangeI64(Moss_RandomGenerator* generator, int64_t minimum, int64_t maximum, int64_t* out_value);
+
+/* Floating-point ranges are [minimum, maximum), except equal endpoints. */
+MOSS_API Moss_RandomStatus Moss_RandomRangeFloat(Moss_RandomGenerator* generator, float minimum, float maximum, float* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomRangeDouble(Moss_RandomGenerator* generator, double minimum, double maximum, double* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomChance(Moss_RandomGenerator* generator, double probability, int* out_result);
+MOSS_API Moss_RandomStatus Moss_RandomNormal(Moss_RandomGenerator* generator, double mean, double standard_deviation, double* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomExponential(Moss_RandomGenerator* generator, double rate, double* out_value);
+MOSS_API Moss_RandomStatus Moss_RandomWeightedIndex(Moss_RandomGenerator* generator, const double* weights, size_t count, size_t* out_index);
+MOSS_API Moss_RandomStatus Moss_RandomChooseIndex(Moss_RandomGenerator* generator, size_t count, size_t* out_index);
+
+/* In-place Fisher-Yates shuffle for an array of fixed-size elements. */
+MOSS_API Moss_RandomStatus Moss_RandomShuffle(Moss_RandomGenerator* generator, void* elements, size_t count, size_t element_size);
 
 MOSS_SUPPRESS_WARNINGS_END
 

@@ -358,6 +358,14 @@ if(MOSS_BUILD_WEBASSEMBLY)
 
     add_compile_definitions(MOSS_PLATFORM_WASM)
 
+	# Enable WebAssembly 128-bit SIMD and Emscripten's SSE -> Wasm SIMD intrinsics
+    add_compile_options(
+        "-msimd128"
+        "-mssse3"
+        "-msse4.1"
+        "-msse4.2"
+    )
+
     # WebAssembly does not use native x86 CPU instruction sets.
     set(USE_SSE4_1 OFF CACHE BOOL "Enable SSE4.1" FORCE)
     set(USE_SSE4_2 OFF CACHE BOOL "Enable SSE4.2" FORCE)

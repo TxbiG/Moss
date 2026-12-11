@@ -7,7 +7,7 @@
 #include <Moss/Resources/ObjectStream/ObjectStream.h>
 #include <Moss/Core/Reference.h>
 #include <Moss/Core/RTTI.h>
-#include <Moss/Core/UnorderedMap.h>
+#include <Moss/Variants/TMap.h>
 
 MOSS_SUPPRESS_WARNINGS_STD_BEGIN
 #include <fstream>

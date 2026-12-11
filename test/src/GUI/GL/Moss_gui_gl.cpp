@@ -1,6 +1,6 @@
 #include <Moss/Moss_GUI.h>
-#include <Moss/GUI/GUI_internal.h>
-#include <Moss/Platform/platform_intern.h>
+#include "../GUI_internal.h"
+#include "../../Platform/platform_intern.h"
 
 // -----------------------------------------------------------------------------
 // Containers

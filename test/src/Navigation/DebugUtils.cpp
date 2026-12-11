@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-#include "../navigation_intern.h"
+#include "navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
@@ -18,8 +18,7 @@ duFileIO::~duFileIO()
 	// Defined out of line to fix the weak v-tables warning
 }
 	
-static void ioprintf(duFileIO* io, const char* format, ...)
-{
+static void ioprintf(duFileIO* io, const char* format, ...) {
 	char line[256];
 	va_list ap;
 	va_start(ap, format);
@@ -29,15 +28,12 @@ static void ioprintf(duFileIO* io, const char* format, ...)
 		io->write(line, sizeof(char)*n);
 }
 
-bool duDumpPolyMeshToObj(Moss_RecastPolyMesh& pmesh, duFileIO* io)
-{
-	if (!io)
-	{
+bool duDumpPolyMeshToObj(Moss_RecastPolyMesh& pmesh, duFileIO* io) {
+	if (!io) {
 		printf("duDumpPolyMeshToObj: input IO is null.\n"); 
 		return false;
 	}
-	if (!io->isWriting())
-	{
+	if (!io->isWriting()) {
 		printf("duDumpPolyMeshToObj: input IO not writing.\n"); 
 		return false;
 	}
@@ -52,8 +48,7 @@ bool duDumpPolyMeshToObj(Moss_RecastPolyMesh& pmesh, duFileIO* io)
 
 	ioprintf(io, "\n");
 	
-	for (int i = 0; i < pmesh.nverts; ++i)
-	{
+	for (int i = 0; i < pmesh.nverts; ++i) {
 		const unsigned short* v = &pmesh.verts[i*3];
 		const float x = orig[0] + v[0]*cs;
 		const float y = orig[1] + (v[1]+1)*ch + 0.1f;
@@ -63,11 +58,9 @@ bool duDumpPolyMeshToObj(Moss_RecastPolyMesh& pmesh, duFileIO* io)
 
 	ioprintf(io, "\n");
 
-	for (int i = 0; i < pmesh.npolys; ++i)
-	{
+	for (int i = 0; i < pmesh.npolys; ++i) {
 		const unsigned short* p = &pmesh.polys[i*nvp*2];
-		for (int j = 2; j < nvp; ++j)
-		{
+		for (int j = 2; j < nvp; ++j) {
 			if (p[j] == RC_MESH_NULL_IDX) break;
 			ioprintf(io, "f %d %d %d\n", p[0]+1, p[j-1]+1, p[j]+1); 
 		}
@@ -76,15 +69,12 @@ bool duDumpPolyMeshToObj(Moss_RecastPolyMesh& pmesh, duFileIO* io)
 	return true;
 }
 
-bool duDumpPolyMeshDetailToObj(Moss_RecastPolyMeshDetail& dmesh, duFileIO* io)
-{
-	if (!io)
-	{
+bool duDumpPolyMeshDetailToObj(Moss_RecastPolyMeshDetail& dmesh, duFileIO* io) {
+	if (!io) {
 		printf("duDumpPolyMeshDetailToObj: input IO is null.\n"); 
 		return false;
 	}
-	if (!io->isWriting())
-	{
+	if (!io->isWriting()) {
 		printf("duDumpPolyMeshDetailToObj: input IO not writing.\n"); 
 		return false;
 	}
@@ -94,23 +84,20 @@ bool duDumpPolyMeshDetailToObj(Moss_RecastPolyMeshDetail& dmesh, duFileIO* io)
 	
 	ioprintf(io, "\n");
 
-	for (int i = 0; i < dmesh.nverts; ++i)
-	{
+	for (int i = 0; i < dmesh.nverts; ++i) {
 		const float* v = &dmesh.verts[i*3];
 		ioprintf(io, "v %f %f %f\n", v[0],v[1],v[2]);
 	}
 	
 	ioprintf(io, "\n");
 	
-	for (int i = 0; i < dmesh.nmeshes; ++i)
-	{
+	for (int i = 0; i < dmesh.nmeshes; ++i) {
 		const unsigned int* m = &dmesh.meshes[i*4];
 		const unsigned int bverts = m[0];
 		const unsigned int btris = m[2];
 		const unsigned int ntris = m[3];
 		const unsigned char* tris = &dmesh.tris[btris*4];
-		for (unsigned int j = 0; j < ntris; ++j)
-		{
+		for (unsigned int j = 0; j < ntris; ++j) {
 			ioprintf(io, "f %d %d %d\n",
 					(int)(bverts+tris[j*4+0])+1,
 					(int)(bverts+tris[j*4+1])+1,
@@ -124,18 +111,9 @@ bool duDumpPolyMeshDetailToObj(Moss_RecastPolyMeshDetail& dmesh, duFileIO* io)
 static const int CSET_MAGIC = ('c' << 24) | ('s' << 16) | ('e' << 8) | 't';
 static const int CSET_VERSION = 2;
 
-bool duDumpContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
-{
-	if (!io)
-	{
-		printf("duDumpContourSet: input IO is null.\n"); 
-		return false;
-	}
-	if (!io->isWriting())
-	{
-		printf("duDumpContourSet: input IO not writing.\n"); 
-		return false;
-	}
+bool duDumpContourSet(struct Moss_RecastContourSet& cset, duFileIO* io) {
+	if (!io) { printf("duDumpContourSet: input IO is null.\n");  return false; }
+	if (!io->isWriting()) { printf("duDumpContourSet: input IO not writing.\n");  return false; }
 	
 	io->write(&CSET_MAGIC, sizeof(CSET_MAGIC));
 	io->write(&CSET_VERSION, sizeof(CSET_VERSION));
@@ -152,8 +130,7 @@ bool duDumpContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 	io->write(&cset.height, sizeof(cset.height));
 	io->write(&cset.borderSize, sizeof(cset.borderSize));
 
-	for (int i = 0; i < cset.nconts; ++i)
-	{
+	for (int i = 0; i < cset.nconts; ++i) {
 		const Moss_RecastContour& cont = cset.conts[i];
 		io->write(&cont.nverts, sizeof(cont.nverts));
 		io->write(&cont.nrverts, sizeof(cont.nrverts));
@@ -166,15 +143,12 @@ bool duDumpContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 	return true;
 }
 
-bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
-{
-	if (!io)
-	{
+bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io) {
+	if (!io) {
 		printf("duReadContourSet: input IO is null.\n"); 
 		return false;
 	}
-	if (!io->isReading())
-	{
+	if (!io->isReading()) {
 		printf("duReadContourSet: input IO not reading.\n"); 
 		return false;
 	}
@@ -185,13 +159,11 @@ bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 	io->read(&magic, sizeof(magic));
 	io->read(&version, sizeof(version));
 	
-	if (magic != CSET_MAGIC)
-	{
+	if (magic != CSET_MAGIC) {
 		printf("duReadContourSet: Bad voodoo.\n");
 		return false;
 	}
-	if (version != CSET_VERSION)
-	{
+	if (version != CSET_VERSION) {
 		printf("duReadContourSet: Bad version.\n");
 		return false;
 	}
@@ -199,8 +171,7 @@ bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 	io->read(&cset.nconts, sizeof(cset.nconts));
 
 	cset.conts = (Moss_RecastContour*)rcAlloc(sizeof(Moss_RecastContour)*cset.nconts, RC_ALLOC_PERM);
-	if (!cset.conts)
-	{
+	if (!cset.conts) {
 		printf("duReadContourSet: Could not alloc contours (%d)\n", cset.nconts);
 		return false;
 	}
@@ -216,8 +187,7 @@ bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 	io->read(&cset.height, sizeof(cset.height));
 	io->read(&cset.borderSize, sizeof(cset.borderSize));
 	
-	for (int i = 0; i < cset.nconts; ++i)
-	{
+	for (int i = 0; i < cset.nconts; ++i) {
 		Moss_RecastContour& cont = cset.conts[i];
 		io->read(&cont.nverts, sizeof(cont.nverts));
 		io->read(&cont.nrverts, sizeof(cont.nrverts));
@@ -225,14 +195,12 @@ bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 		io->read(&cont.area, sizeof(cont.area));
 
 		cont.verts = (int*)rcAlloc(sizeof(int)*4*cont.nverts, RC_ALLOC_PERM);
-		if (!cont.verts)
-		{
+		if (!cont.verts) {
 			printf("duReadContourSet: Could not alloc contour verts (%d)\n", cont.nverts);
 			return false;
 		}
 		cont.rverts = (int*)rcAlloc(sizeof(int)*4*cont.nrverts, RC_ALLOC_PERM);
-		if (!cont.rverts)
-		{
+		if (!cont.rverts) {
 			printf("duReadContourSet: Could not alloc contour rverts (%d)\n", cont.nrverts);
 			return false;
 		}
@@ -248,15 +216,12 @@ bool duReadContourSet(struct Moss_RecastContourSet& cset, duFileIO* io)
 static const int CHF_MAGIC = ('r' << 24) | ('c' << 16) | ('h' << 8) | 'f';
 static const int CHF_VERSION = 3;
 
-bool duDumpCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileIO* io)
-{
-	if (!io)
-	{
+bool duDumpCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileIO* io) {
+	if (!io) {
 		printf("duDumpCompactHeightfield: input IO is null.\n"); 
 		return false;
 	}
-	if (!io->isWriting())
-	{
+	if (!io->isWriting()) {
 		printf("duDumpCompactHeightfield: input IO not writing.\n"); 
 		return false;
 	}
@@ -301,15 +266,12 @@ bool duDumpCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileI
 	return true;
 }
 
-bool duReadCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileIO* io)
-{
-	if (!io)
-	{
+bool duReadCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileIO* io) {
+	if (!io) {
 		printf("duReadCompactHeightfield: input IO is null.\n"); 
 		return false;
 	}
-	if (!io->isReading())
-	{
+	if (!io->isReading()) {
 		printf("duReadCompactHeightfield: input IO not reading.\n"); 
 		return false;
 	}
@@ -320,13 +282,11 @@ bool duReadCompactHeightfield(struct Moss_RecastCompactHeightfield& chf, duFileI
 	io->read(&magic, sizeof(magic));
 	io->read(&version, sizeof(version));
 	
-	if (magic != CHF_MAGIC)
-	{
+	if (magic != CHF_MAGIC) {
 		printf("duReadCompactHeightfield: Bad voodoo.\n");
 		return false;
 	}
-	if (version != CHF_VERSION)
-	{
+	if (version != CHF_VERSION) {
 		printf("duReadCompactHeightfield: Bad version.\n");
 		return false;
 	}

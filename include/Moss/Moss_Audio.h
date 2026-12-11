@@ -357,6 +357,9 @@ MOSS_API void Moss_AudioStreamPlay(AudioStream* audiostream);
  * @param audiostream Stream to stop.
  */
 MOSS_API void Moss_AudioStreamStop(AudioStream* audiostream);
+
+MOSS_API void Moss_AudioStreamStop2D(AudioStream* audiostream);
+MOSS_API void Moss_AudioStreamStop3D(AudioStream* audiostream);
 /**
  * @brief Sets the playback volume of an audio stream.
  * @param audiostream Stream to modify.

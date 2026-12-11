@@ -29,10 +29,8 @@ static Moss_WindowResizeCallback g_windowResizeCallback = nullptr;
 
 Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Monitor* monitor, Moss_Window* share) {
     Moss_Window* window = (Moss_Window*)calloc(1, sizeof(Moss_Window));
+    //Moss_Window* window = new (std::nothrow) Moss_Window{};
     if (!window) return NULL;
-
-    window->width  = width;
-    window->height = height;
 
     // Connect to Wayland display
     window->display = wl_display_connect(NULL);
@@ -64,9 +62,17 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     window->egl.window = wl.egl.window_create(window->surface, width, height);
     if (!window->egl.window) return NULL;
 #endif
+    // Vulkan needs nothing extra here! 
+
+    window->width  = width;
+    window->height = height;
+    //window->monitor = monitor;
+    //window->share = share;
 
     return window;
 }
+
+void Moss_TerminateWindow(Moss_Window* window) { if (!window) { return; } free(window); }
 
 
 void Moss_PollEvents(void) {  if (wl.display) { wl_display_dispatch(wl.display); } }

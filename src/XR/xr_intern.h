@@ -1,7 +1,7 @@
 #pragma once
 
 #include <openxr/openxr.h>
-#include <openxr_platform.h>
+#include <openxr/openxr_platform.h>
 
 #include <vector>
 #include <unordered_map>

@@ -10,16 +10,15 @@
 
 MOSS_SUPPRESS_WARNINGS_BEGIN
 
-class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) Vec4
-{
+class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) Vec4 {
 public:
 	MOSS_OVERRIDE_NEW_DELETE
 
 	// Underlying vector type
 #if defined(MOSS_SIMD_SSE)
-	using Type = __m128;
+	using Type = __m128; // Moss_Simd128f
 #elif defined(MOSS_SIMD_NEON)
-	using Type = float32x4_t;
+	using Type = float32x4_t; // Moss_Simd128f
 #else
 	using Type = struct { float mData[4]; };
 #endif

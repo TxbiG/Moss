@@ -1,7 +1,7 @@
 #ifndef MOSS_NAVIGATION_INTERNAL_H
 #define MOSS_NAVIGATION_INTERNAL_H
 
-#include "../navigation_intern.h"
+#include <Moss/Moss_Navigation.h>
 
 /*
 Recast/ - Navmesh generation
@@ -12,22 +12,14 @@ DebugUtils/ - API for drawing debug visualizations of navigation data and behavi
 */
 
 
+// dtObstacleBox is now AABB3 and AABB2
+// dtObstacleOrientedBox is now OBB and OOBB2
+// Fix all math stuff to fit using moss
 
 struct dtObstacleCylinder {
 	Float3 pos;
 	float radius;
 	float height;
-};
-
-struct dtObstacleBox {
-	Float3 bmin;
-	Float3 bmax;
-};
-
-struct dtObstacleOrientedBox {
-	Float3 center;
-	Float3 halfExtents;
-	Float3 rotAux; //{ cos(0.5f*angle)*sin(-0.5f*angle); cos(0.5f*angle)*cos(0.5f*angle) - 0.5 }
 };
 
 struct Moss_RecastCompressedTile {
@@ -43,8 +35,8 @@ struct Moss_RecastCompressedTile {
 struct Moss_RecastTileCacheObstacle {
 	union {
 		dtObstacleCylinder cylinder;
-		dtObstacleBox box;	// AABB3 box;
-		dtObstacleOrientedBox orientedBox;	// OOBB3 box;
+		AABB3 box;	// AABB3 box;
+		OBB3 orientedBox;	// OOBB3 box;
 	};
 
 	Moss_RecastCompressedTileRef touched[DT_MAX_TOUCHED_TILES];
@@ -126,19 +118,11 @@ inline Vec2 dtVsub(const Vec2& a, const Vec2& b) { return a - b; }
 // Scaled addition: a + b * s
 inline Vec2 dtVmad(const Vec2& a, const Vec2& b, float s) { return a + b * s; }
 
-// Dot product
-inline float dtVdot(const Vec2& a, const Vec2& b) { return a.Dot(b); }
-
-// Cross product (scalar in 2D)
-inline float dtVperp2D(const Vec2& a, const Vec2& b) { return a.Cross(b); }
-
 // Distance squared
 inline float rcVdistSqr(const Vec2& a, const Vec2& b) {
     Vec2 d = a - b;
     return d.LengthSq();
 }
-
-float dtVdot2D(const Vec2& a, const Vec2& b) { return a.Dot(b); }
 
 float Cross(const Vec2 &a, const Vec2 &b) { return a.x * b.y - a.y * b.x; }
 
@@ -150,9 +134,6 @@ inline float rcVdist(const Vec2& a, const Vec2& b) {
 
 // Linear interpolation
 inline Vec2 dtVlerp(const Vec2& a, const Vec2& b, float t) { return a.Lerp(a, b, t); }
-
-// Normalize
-inline Vec2 rcVnormalize(const Vec2& v) { return v.Normalized(); }
 
 
 // Colocation check (epsilon)
@@ -585,8 +566,7 @@ void rcVectorBase<T, H>::copy_range(T* dst, const T* begin, const T* end)
 }
 
 template <typename T, rcAllocHint H>
-void rcVectorBase<T, H>::destroy_range(rcSizeType begin, rcSizeType end)
-{
+void rcVectorBase<T, H>::destroy_range(rcSizeType begin, rcSizeType end) {
 	for (rcSizeType i = begin; i < end; i++)
 	{
 		m_data[i].~T();
@@ -594,8 +574,7 @@ void rcVectorBase<T, H>::destroy_range(rcSizeType begin, rcSizeType end)
 }
 
 template <typename T>
-class rcTempVector : public rcVectorBase<T, RC_ALLOC_TEMP>
-{
+class rcTempVector : public rcVectorBase<T, RC_ALLOC_TEMP> {
 	typedef rcVectorBase<T, RC_ALLOC_TEMP> Base;
 public:
 	rcTempVector() : Base() {}
@@ -606,8 +585,7 @@ public:
 };
 
 template <typename T>
-class rcPermVector : public rcVectorBase<T, RC_ALLOC_PERM>
-{
+class rcPermVector : public rcVectorBase<T, RC_ALLOC_PERM> {
 	typedef rcVectorBase<T, RC_ALLOC_PERM> Base;
 public:
 	rcPermVector() : Base() {}
@@ -813,10 +791,10 @@ inline bool dtOverlapBounds(const float* amin, const float* amax,
 
 
 // Returns true of status is success.
-inline bool dtStatusSucceed(Moss_RecastStatus status) { return (status & DT_SUCCESS) != 0; }
+inline bool dtStatusSucceed(Moss_RecastStatus status) { return (status & 1) != 0; }
 
 // Returns true of status is failure.
-inline bool dtStatusFailed(Moss_RecastStatus status) { return (status & DT_FAILURE) != 0; }
+inline bool dtStatusFailed(Moss_RecastStatus status) { return (status & 0) != 0; }
 
 // Returns true of status is in progress.
 inline bool dtStatusInProgress(Moss_RecastStatus status) { return (status & DT_IN_PROGRESS) != 0; }

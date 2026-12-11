@@ -12,14 +12,14 @@ public:
 
 	// Underlying vector type
 #if defined(MOSS_SIMD_AVX)
-	using Type = __m256d;
+	using Type = __m256d; // 
 	using TypeArg = __m256d;
 #elif defined(MOSS_SIMD_SSE)
-	using Type = struct { __m128d mLow, mHigh; };
+	using Type = struct { __m128d mLow, mHigh; }; // Moss_Simd256f
 	using TypeArg = const Type &;
 	//using Type = Moss_f64vec2_t;
 #elif defined(MOSS_SIMD_NEON)
-	using Type = float64x2x2_t;
+	using Type = float64x2_t;
 	using TypeArg = const Type &;
 	//using Type = Moss_f64vec2_t;
 #else

@@ -1,5 +1,13 @@
 #include <Moss/Moss_GUI.h>
 
+#if defined(__clang__) || defined(__GNUC__)
+    #define MOSS_FMTARGS(n) __attribute__((format(printf, n, n + 1)))
+    #define MOSS_FMTLIST(n) __attribute__((format(printf, n, 0)))
+#else
+    #define MOSS_FMTARGS(n)
+    #define MOSS_FMTLIST(n)
+#endif
+
 // Progressbar
 /*! @brief X.*/
 MOSS_API void          ProgressBar(float fraction, const Float2& size_arg = Float2(-FLT_MIN, 0), const char* overlay = NULL);

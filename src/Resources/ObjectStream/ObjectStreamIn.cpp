@@ -6,7 +6,7 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStreamIn.h>
 #include <Moss/Core/Factory.h>
-#include <Moss/Core/UnorderedSet.h>
+#include <Moss/Variants/TSet.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamTextIn.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryIn.h>
 #include <Moss/Resources/ObjectStream/SerializableObject.h>

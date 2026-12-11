@@ -17,7 +17,7 @@ public:
 	MOSS_OVERRIDE_NEW_DELETE
 
 #if defined(MOSS_SIMD_SSE)
-	using Type = __m128i;
+	using Type = __m128i; // Moss_Simd128i;
 #elif defined(MOSS_SIMD_NEON)
 	using Type = int32x2_t;
 #else

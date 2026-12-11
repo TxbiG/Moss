@@ -4,33 +4,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 # Root
-set(MOSS_ROOT ${REPO_ROOT}/src) # Switch Moss to src
-
-set(MOSS_ROOT_INCLUDE ${REPO_ROOT}/include/Moss) # matches the repo's include/Moss layout
-
-# The compiler's include *search path* needs to be the parent of include/Moss,
-# since the codebase includes its own headers as "Moss/Foo.h" (e.g. Moss.h
-# itself does #include "Moss/Moss_stdinc.h"). MOSS_ROOT_INCLUDE above stays
-# pointed at include/Moss because that's where the actual files live (used
-# for globbing and the precompiled header path).
+set(MOSS_ROOT ${REPO_ROOT}/src)
+set(MOSS_ROOT_INCLUDE ${REPO_ROOT}/include/Moss)
 set(MOSS_PUBLIC_INCLUDE_DIR ${REPO_ROOT}/include)
 
-
-
+# External dependencies
 set(MOSS_EXTERNAL_DIR "${REPO_ROOT}/external" CACHE PATH "Moss external dependencies")
 
-# OpenXR
-set(MOSS_OPENXR_INCLUDE_DIR "")
-if(MOSS_USE_OPENXR AND NOT EMSCRIPTEN)
-    set(MOSS_OPENXR_DIR "${MOSS_EXTERNAL_DIR}/openxr")
-    if(EXISTS "${MOSS_OPENXR_DIR}/include/openxr/openxr.h")
-        set(MOSS_OPENXR_INCLUDE_DIR "${MOSS_OPENXR_DIR}/include")
-    elseif(EXISTS "${MOSS_OPENXR_DIR}/openxr/openxr.h")
-        set(MOSS_OPENXR_INCLUDE_DIR "${MOSS_OPENXR_DIR}")
-    else()
-        message(WARNING "MOSS_USE_OPENXR is ON but openxr/openxr.h was not found under ${MOSS_OPENXR_DIR} " "(is the submodule checked out?). Building WITHOUT OpenXR.")
-    endif()
-endif()
+include("${REPO_ROOT}/external/Thirdparty.cmake")
 
 # -----------------------------------------------------------------------------
 # File discovery
@@ -67,17 +48,16 @@ file(GLOB_RECURSE MOSS_SRC_FILES CONFIGURE_DEPENDS
 	"${MOSS_ROOT}/Resources/*.cpp"
 	"${MOSS_ROOT}/TriangleSplitter/*.cpp"
 	"${MOSS_ROOT}/Navigation/*.cpp"
-	"${MOSS_ROOT}/XR/*.cpp"
 	"${MOSS_ROOT}/Network/*.cpp"
 )
 
 # OpenXR is a native platform/runtime integration.
 # WebXR is implemented by MossJS.
 if(NOT EMSCRIPTEN)
-    if(MOSS_OPENXR_INCLUDE_DIR)
-        file(GLOB_RECURSE MOSS_XR_FILES CONFIGURE_DEPENDS "${MOSS_ROOT}/XR/*.cpp")
-        list(APPEND MOSS_SRC_FILES ${MOSS_XR_FILES})
-    endif()
+    if(MOSS_OPENXR_AVAILABLE)
+    	file(GLOB_RECURSE MOSS_XR_FILES CONFIGURE_DEPENDS "${MOSS_ROOT}/XR/*.cpp")
+    list(APPEND MOSS_SRC_FILES ${MOSS_XR_FILES})
+	endif()
 
 	# Files that exist on disk but should stay out of the build (mirrors what
 	# was previously commented out). Add to this list instead of re-commenting
@@ -183,6 +163,9 @@ add_library(Moss ${MOSS_SRC_FILES})
 add_library(Moss::Moss ALIAS Moss)
 
 
+## Configure all external dependencies
+moss_configure_thirdparty(Moss)
+
 if (BUILD_SHARED_LIBS)
 	# Set default visibility to hidden
 	set(CMAKE_CXX_VISIBILITY_PRESET hidden)
@@ -219,25 +202,6 @@ target_include_directories(Moss PUBLIC
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
 	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
 	$<INSTALL_INTERFACE:include>)
-
-# Glad
-if((MOSS_USE_OPENGL OR USE_OPENGLES) AND NOT EMSCRIPTEN AND EXISTS "${MOSS_EXTERNAL_DIR}/glad")
-    set(MOSS_GLAD_DIR "${MOSS_EXTERNAL_DIR}/glad")
-    target_include_directories(Moss PRIVATE "${MOSS_GLAD_DIR}")
-endif()
- 
-# OpenXR (detected near the top of this file)
-if(MOSS_OPENXR_INCLUDE_DIR)
-    target_include_directories(Moss PRIVATE "${MOSS_OPENXR_INCLUDE_DIR}")
-    target_compile_definitions(Moss PUBLIC MOSS_USE_OPENXR)
-    # The XR code calls into the OpenXR loader, so it must be linked too. If you
-    # build the Khronos SDK from source, something like:
-    #   add_subdirectory("${MOSS_EXTERNAL_DIR}/openxr" openxr EXCLUDE_FROM_ALL)
-    #   target_link_libraries(Moss PRIVATE OpenXR::openxr_loader)
-    if(TARGET OpenXR::openxr_loader)
-        target_link_libraries(Moss PRIVATE OpenXR::openxr_loader)
-    endif()
-endif()
 
 if(WIN32)
     target_link_libraries(Moss PRIVATE user32 gdi32)

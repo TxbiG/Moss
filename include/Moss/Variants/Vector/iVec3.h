@@ -14,12 +14,11 @@ MOSS_SUPPRESS_WARNINGS_BEGIN
 /// Note that we keep the 4th component the same as the 3rd component to avoid divisions by zero when MOSS_FLOATING_POINT_EXCEPTIONS_ENABLED defined
 class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) iVec3 {
 public:
-	// MOSS_OVERRIDE_NEW_DELETE < Not needed yet
+	MOSS_OVERRIDE_NEW_DELETE
 
 	// Underlying vector type
-	//using Type = Moss_i32vec4_t;
 #if defined(MOSS_SIMD_SSE)
-	using Type = __m128i;
+	using Type = __m128i; // Moss_Simd128i;
 #elif defined(MOSS_SIMD_NEON)
 	using Type = int32x4_t;
 #else

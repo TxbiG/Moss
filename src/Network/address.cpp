@@ -40,7 +40,7 @@ static unsigned int _parseHex ( const char** pchCursor ){
     return nVal;
 }
 
-static int ParseIPv4OrIPv6 ( const char** ppszText, uint8* abyAddr, uint16* pnPort, int* pbIsIPv6 )
+static int ParseIPv4OrIPv6 ( const char** ppszText, uint8_t* abyAddr, uint16_t* pnPort, int* pbIsIPv6 )
 {
     unsigned char* abyAddrLocal;
     unsigned char abyDummyAddr[16];
@@ -129,7 +129,7 @@ static int ParseIPv4OrIPv6 ( const char** ppszText, uint8* abyAddr, uint16* pnPo
             if ( nVal > 65535 || pszTextBefore == *ppszText )
                 return 0;
 
-            *pnPort = (uint16) nVal;
+            *pnPort = (uint16_t) nVal;
             return 1;
         }
         else    /* finished just with ip address */
@@ -257,7 +257,7 @@ static int ParseIPv4OrIPv6 ( const char** ppszText, uint8* abyAddr, uint16* pnPo
             if ( nVal > 65535 || pszTextBefore == *ppszText )
                 return 0;
 
-            *pnPort = (uint16) nVal;
+            *pnPort = (uint16_t) nVal;
             return 1;
         }
         else    /* finished just with ip address */
@@ -274,8 +274,8 @@ int enet_address_equal_host(const ENetAddress * firstAddress, const ENetAddress 
 {
     if (firstAddress->type != secondAddress->type) return 0;
     if (firstAddress->port != secondAddress->port) return 0;
-    if (firstAddress->type == ENetAddressType::IPV4) { if (memcmp(&firstAddress->host.v4[0], &secondAddress->host.v4[0], 4*sizeof(uint8)) != 0) { return 0; } }
-    else if (firstAddress->type == ENetAddressType::IPV6) { if (memcmp(&firstAddress->host.v6[0], &secondAddress->host.v6[0], 8 * sizeof(uint16)) != 0) { return 0; } }
+    if (firstAddress->type == ENetAddressType::IPV4) { if (memcmp(&firstAddress->host.v4[0], &secondAddress->host.v4[0], 4*sizeof(uint8_t)) != 0) { return 0; } }
+    else if (firstAddress->type == ENetAddressType::IPV6) { if (memcmp(&firstAddress->host.v6[0], &secondAddress->host.v6[0], 8 * sizeof(uint16_t)) != 0) { return 0; } }
     return 1;
 }
 
@@ -300,9 +300,9 @@ int enet_address_is_any(const ENetAddress * address) {
     switch (address->type)
     {
         case ENetAddressType::IPV4: 
-            { uint8 zero[4] = { 0 }; return memcmp(&address->host.v4[0], zero, 4 * sizeof(uint8)) != 0; }
+            { uint8_t zero[4] = { 0 }; return memcmp(&address->host.v4[0], zero, 4 * sizeof(uint8_t)) != 0; }
         case ENetAddressType::IPV6: 
-            { uint16 zero[8] = { 0 }; return memcmp(&address->host.v6[0], zero, 8 * sizeof(uint16)) != 0; }
+            { uint16_t zero[8] = { 0 }; return memcmp(&address->host.v6[0], zero, 8 * sizeof(uint16_t)) != 0; }
         default:
             break;
     }
@@ -317,7 +317,7 @@ int enet_address_is_loopback(const ENetAddress * address) {
         case ENetAddressType::IPV4:
             { return address->host.v4[0] == 127; }
         case ENetAddressType::IPV6:
-            { uint16 loopback[8] = { 0, 0, 0, 0, 0, 0, 0, 1 }; return memcmp(&address->host.v6[0], loopback, 8 * sizeof(uint16)) != 0; }
+            { uint16_t loopback[8] = { 0, 0, 0, 0, 0, 0, 0, 1 }; return memcmp(&address->host.v6[0], loopback, 8 * sizeof(uint16_t)) != 0; }
         default:
             break;
     }
@@ -419,9 +419,9 @@ int enet_address_get_host_ip(const ENetAddress * address, char * name, size_t na
 
 
 int enet_address_set_host_ip(ENetAddress * address, const char * name) {
-    uint8 result[16];
+    uint8_t result[16];
     int isIPv6;
-    uint16 port;
+    uint16_t port;
 
     if (!ParseIPv4OrIPv6(&name, result, &port, &isIPv6)) { return -1; }
 
@@ -471,7 +471,7 @@ void enet_address_build_loopback(ENetAddress * address, ENetAddressType type) {
 
     switch (type) {
         case ENetAddressType::IPV4: {
-            uint8 loopbackIpV4[4] = { 127, 0, 0, 1 };
+            uint8_t loopbackIpV4[4] = { 127, 0, 0, 1 };
 
             memcpy(&address->host.v4, loopbackIpV4, sizeof(address->host.v4));
             address->port = ENET_PORT_ANY;
@@ -479,7 +479,7 @@ void enet_address_build_loopback(ENetAddress * address, ENetAddressType type) {
         }
 
         case ENetAddressType::IPV6: {
-            uint16 loopbackIpV6[8] = { 0, 0, 0, 0, 0, 0, 0, 1 };
+            uint16_t loopbackIpV6[8] = { 0, 0, 0, 0, 0, 0, 0, 1 };
 
             memcpy(&address->host.v6, loopbackIpV6, sizeof(address->host.v6));
             address->port = ENET_PORT_ANY;
@@ -493,13 +493,13 @@ void enet_address_build_loopback(ENetAddress * address, ENetAddressType type) {
 
 void enet_address_convert_ipv6(ENetAddress * address)
 {
-    uint8 ipv4[4];
+    uint8_t ipv4[4];
 
     if (address->type == ENetAddressType::IPV4)
     {
         /* Turn into IPv4-mapped IPv6 */
         address->type = ENetAddressType::IPV6;
-        memcpy(&ipv4[0], &address->host.v4[0], 4 * sizeof(uint8)); /* save IPv4 before modifying the IPv6 because of the union */
+        memcpy(&ipv4[0], &address->host.v4[0], 4 * sizeof(uint8_t)); /* save IPv4 before modifying the IPv6 because of the union */
 
         address->host.v6[0] = 0;
         address->host.v6[1] = 0;
@@ -507,7 +507,7 @@ void enet_address_convert_ipv6(ENetAddress * address)
         address->host.v6[3] = 0;
         address->host.v6[4] = 0;
         address->host.v6[5] = 0xFFFF;
-        address->host.v6[6] = ((uint16) ipv4[0]) << 8 | ipv4[1];
-        address->host.v6[7] = ((uint16) ipv4[2]) << 8 | ipv4[3];
+        address->host.v6[6] = ((uint16_t) ipv4[0]) << 8 | ipv4[1];
+        address->host.v6[7] = ((uint16_t) ipv4[2]) << 8 | ipv4[3];
     }
 }

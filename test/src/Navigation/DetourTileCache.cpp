@@ -2,11 +2,10 @@
 #include <string.h>
 #include <new>
 
-#include "../navigation_intern.h"
+#include "navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
-
 
 
 Moss_RecastTileCache* dtAllocTileCache() {
@@ -655,8 +654,8 @@ Moss_RecastStatus Moss_RecastTileCache::buildNavMeshTilesAt(const int tx, const 
 
 Moss_RecastStatus Moss_RecastTileCache::buildNavMeshTile(const Moss_RecastCompressedTileRef ref, Moss_RecastNavMesh* navmesh)
 {	
-	dtAssert(m_talloc);
-	dtAssert(m_tcomp);
+	MOSS_ASSERT(m_talloc);
+	MOSS_ASSERT(m_tcomp);
 	
 	unsigned int idx = decodeTileIdTile(ref);
 	if (idx > (unsigned int)m_params.maxTiles)
@@ -803,14 +802,12 @@ void Moss_RecastTileCache::getObstacleBounds(const struct Moss_RecastTileCacheOb
 		bmax[1] = cl.pos[1] + cl.height;
 		bmax[2] = cl.pos[2] + cl.radius;
 	}
-	else if (ob->type == DT_OBSTACLE_BOX)
-	{
+	else if (ob->type == DT_OBSTACLE_BOX) {
 		dtVcopy(bmin, ob->box.mMin);
 		dtVcopy(bmax, ob->box.mMax);
 	}
-	else if (ob->type == DT_OBSTACLE_ORIENTED_BOX)
-	{
-		const dtObstacleOrientedBox &orientedBox = ob->orientedBox;
+	else if (ob->type == DT_OBSTACLE_ORIENTED_BOX) {
+		const OBB3& orientedBox = ob->orientedBox;
 
 		float maxr = 1.41f*dtMax(orientedBox.halfExtents[0], orientedBox.halfExtents[2]);
 		bmin[0] = orientedBox.center[0] - maxr;
@@ -869,7 +866,7 @@ static const int MAX_REM_EDGES = 48;		// TODO: make this an expression.
 
 dtTileCacheContourSet* dtAllocTileCacheContourSet(Moss_RecastTileCacheAlloc* alloc)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 
 	dtTileCacheContourSet* cset = (dtTileCacheContourSet*)alloc->alloc(sizeof(dtTileCacheContourSet));
 	memset(cset, 0, sizeof(dtTileCacheContourSet));
@@ -878,7 +875,7 @@ dtTileCacheContourSet* dtAllocTileCacheContourSet(Moss_RecastTileCacheAlloc* all
 
 void dtFreeTileCacheContourSet(Moss_RecastTileCacheAlloc* alloc, dtTileCacheContourSet* cset)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 
 	if (!cset) return;
 	for (int i = 0; i < cset->nconts; ++i)
@@ -889,7 +886,7 @@ void dtFreeTileCacheContourSet(Moss_RecastTileCacheAlloc* alloc, dtTileCacheCont
 
 dtTileCachePolyMesh* dtAllocTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 
 	dtTileCachePolyMesh* lmesh = (dtTileCachePolyMesh*)alloc->alloc(sizeof(dtTileCachePolyMesh));
 	memset(lmesh, 0, sizeof(dtTileCachePolyMesh));
@@ -898,7 +895,7 @@ dtTileCachePolyMesh* dtAllocTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc)
 
 void dtFreeTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc, dtTileCachePolyMesh* lmesh)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 	
 	if (!lmesh) return;
 	alloc->free(lmesh->verts);
@@ -989,7 +986,7 @@ Moss_RecastStatus dtBuildTileCacheRegions(Moss_RecastTileCacheAlloc* alloc,
 								 dtTileCacheLayer& layer,
 								 const int walkableClimb)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 	
 	const int w = (int)layer.header->width;
 	const int h = (int)layer.header->height;
@@ -1552,7 +1549,7 @@ Moss_RecastStatus dtBuildTileCacheContours(Moss_RecastTileCacheAlloc* alloc,
 								  const int walkableClimb, 	const float maxError,
 								  dtTileCacheContourSet& lcset)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 
 	const int w = (int)layer.header->width;
 	const int h = (int)layer.header->height;
@@ -2529,7 +2526,7 @@ Moss_RecastStatus dtBuildTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc,
 								  dtTileCacheContourSet& lcset,
 								  dtTileCachePolyMesh& mesh)
 {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 	
 	int maxVertices = 0;
 	int maxTris = 0;
@@ -2923,14 +2920,14 @@ Moss_RecastStatus dtBuildTileCacheLayer(Moss_RecastTileCacheCompressor* comp,
 }
 
 void dtFreeTileCacheLayer(Moss_RecastTileCacheAlloc* alloc, dtTileCacheLayer* layer) {
-	dtAssert(alloc);
+	MOSS_ASSERT(alloc);
 	// The layer is allocated as one conitguous blob of data.
 	alloc->free(layer);
 }
 
 Moss_RecastStatus dtDecompressTileCacheLayer(Moss_RecastTileCacheAlloc* alloc, Moss_RecastTileCacheCompressor* comp, unsigned char* compressed, const int compressedSize, dtTileCacheLayer** layerOut) {
-	dtAssert(alloc);
-	dtAssert(comp);
+	MOSS_ASSERT(alloc);
+	MOSS_ASSERT(comp);
 
 	if (!layerOut)
 		return DT_FAILURE | DT_INVALID_PARAM;

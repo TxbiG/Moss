@@ -6,31 +6,31 @@
 #include <stdlib.h>
 #include <stdarg.h>
 
-#include "../navigation_intern.h"
+#include "navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
 
 
-static const unsigned RC_UNSET_HEIGHT = 0xffff;
+static const unsigned MOSS_UNSET_HEIGHT = 0xffff;
 
 // Must be 255 or smaller (not 256) because layer IDs are stored as
 // a byte where 255 is a special value.
-#ifndef RC_MAX_LAYERS_DEF
-#define RC_MAX_LAYERS_DEF 63
+#ifndef MOSS_MAX_LAYERS_DEF
+#define MOSS_MAX_LAYERS_DEF 63
 #endif
 
-#if RC_MAX_LAYERS_DEF > 255
-#error RC_MAX_LAYERS_DEF must be 255 or smaller
+#if MOSS_MAX_LAYERS_DEF > 255
+#error MOSS_MAX_LAYERS_DEF must be 255 or smaller
 #endif
 
-#ifndef RC_MAX_NEIS_DEF
-#define RC_MAX_NEIS_DEF 16
+#ifndef MOSS_MAX_NEIS_DEF
+#define MOSS_MAX_NEIS_DEF 16
 #endif
 
 // Keep type checking.
-static const int RC_MAX_LAYERS = RC_MAX_LAYERS_DEF;
-static const int RC_MAX_NEIS = RC_MAX_NEIS_DEF;
+static const int MOSS_MAX_NAV_LAYERS = MOSS_MAX_LAYERS_DEF;
+static const int MOSS_MAX_NEIS = MOSS_MAX_NEIS_DEF;
 
 /*													*/
 
@@ -379,7 +379,7 @@ static void calcTriNormal(const float* v0, const float* v1, const float* v2, flo
 	dtVsub(e0, v1, v0);
 	dtVsub(e1, v2, v0);
 	Cross(faceNormal, e0, e1);
-	rcVnormalize(faceNormal);
+	faceNormal.Normalized();
 }
 
 void rcMarkWalkableTriangles(rcContext* context, const float walkableSlopeAngle, const float* verts, const int numVerts,
@@ -834,28 +834,25 @@ static void dividePoly(const float* inVerts, int inVertsCount,
 /// @param[in] 	inverseCellHeight	1 / cellHeight
 /// @param[in] 	flagMergeThreshold	The threshold in which area flags will be merged 
 /// @returns true if the operation completes successfully.  false if there was an error adding spans to the heightfield.
-static bool rasterizeTri(const float* v0, const float* v1, const float* v2,
-                         const unsigned char areaID, Moss_RecastHeightfield& heightfield,
-                         const float* heightfieldBBMin, const float* heightfieldBBMax,
-                         const float cellSize, const float inverseCellSize, const float inverseCellHeight,
-                         const int flagMergeThreshold)
-{
+static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const unsigned char areaID, Moss_RecastHeightfield& heightfield,
+                         const float* heightfieldBBMin, const float* heightfieldBBMax, const float cellSize, const float inverseCellSize, const float inverseCellHeight, const int flagMergeThreshold) {
 	// Calculate the bounding box of the triangle.
-	float triBBMin[3];
-	rcVcopy(triBBMin, v0);
-	rcVmin(triBBMin, v1);
-	rcVmin(triBBMin, v2);
+	Vec3 triBBMax = v0;
+	//rcVcopy(triBBMin, v0);
+	//rcVmin(triBBMin, v1);
+	//rcVmin(triBBMin, v2);
+	Vec3::Min(triBBMin, const Vec3 v1);
+	Vec3::Min(triBBMin, const Vec3 v2);
 
-	float triBBMax[3];
-	rcVcopy(triBBMax, v0);
-	rcVmax(triBBMax, v1);
-	rcVmax(triBBMax, v2);
+	Vec3 triBBMax = v0;
+	//rcVcopy(triBBMax, v0);
+	//rcVmax(triBBMax, v1);
+	//rcVmax(triBBMax, v2);
+	Vec3::Max(triBBMax, v1);
+	Vec3::Max(triBBMax, v2);
 
 	// If the triangle does not touch the bounding box of the heightfield, skip the triangle.
-	if (!overlapBounds(triBBMin, triBBMax, heightfieldBBMin, heightfieldBBMax))
-	{
-		return true;
-	}
+	if (!overlapBounds(triBBMin, triBBMax, heightfieldBBMin, heightfieldBBMax)) { return true; }
 
 	const int w = heightfield.width;
 	const int h = heightfield.height;
@@ -882,69 +879,44 @@ static bool rasterizeTri(const float* v0, const float* v1, const float* v2,
 	int nvRow;
 	int nvIn = 3;
 
-	for (int z = z0; z <= z1; ++z)
-	{
+	for (int z = z0; z <= z1; ++z) {
 		// Clip polygon to row. Store the remaining polygon as well
 		const float cellZ = heightfieldBBMin[2] + (float)z * cellSize;
 		dividePoly(in, nvIn, inRow, &nvRow, p1, &nvIn, cellZ + cellSize, RC_AXIS_Z);
 		Swap(in, p1);
 		
-		if (nvRow < 3)
-		{
-			continue;
-		}
-		if (z < 0)
-		{
-			continue;
-		}
+		if (nvRow < 3) { continue; }
+		if (z < 0) { continue; }
 		
 		// find X-axis bounds of the row
 		float minX = inRow[0];
 		float maxX = inRow[0];
-		for (int vert = 1; vert < nvRow; ++vert)
-		{
-			if (minX > inRow[vert * 3])
-			{
-				minX = inRow[vert * 3];
-			}
-			if (maxX < inRow[vert * 3])
-			{
-				maxX = inRow[vert * 3];
-			}
+		for (int vert = 1; vert < nvRow; ++vert) {
+			if (minX > inRow[vert * 3]) { minX = inRow[vert * 3]; }
+			if (maxX < inRow[vert * 3]) { maxX = inRow[vert * 3]; }
 		}
 		int x0 = (int)((minX - heightfieldBBMin[0]) * inverseCellSize);
 		int x1 = (int)((maxX - heightfieldBBMin[0]) * inverseCellSize);
-		if (x1 < 0 || x0 >= w)
-		{
-			continue;
-		}
+		if (x1 < 0 || x0 >= w) { continue; }
 		x0 = Clamp(x0, -1, w - 1);
 		x1 = Clamp(x1, 0, w - 1);
 
 		int nv;
 		int nv2 = nvRow;
 
-		for (int x = x0; x <= x1; ++x)
-		{
+		for (int x = x0; x <= x1; ++x) {
 			// Clip polygon to column. store the remaining polygon as well
 			const float cx = heightfieldBBMin[0] + (float)x * cellSize;
 			dividePoly(inRow, nv2, p1, &nv, p2, &nv2, cx + cellSize, RC_AXIS_X);
 			Swap(inRow, p2);
 			
-			if (nv < 3)
-			{
-				continue;
-			}
-			if (x < 0)
-			{
-				continue;
-			}
+			if (nv < 3) { continue; }
+			if (x < 0) { continue; }
 			
 			// Calculate min and max of the span.
 			float spanMin = p1[1];
 			float spanMax = p1[1];
-			for (int vert = 1; vert < nv; ++vert)
-			{
+			for (int vert = 1; vert < nv; ++vert) {
 				spanMin = min(spanMin, p1[vert * 3 + 1]);
 				spanMax = max(spanMax, p1[vert * 3 + 1]);
 			}
@@ -952,43 +924,25 @@ static bool rasterizeTri(const float* v0, const float* v1, const float* v2,
 			spanMax -= heightfieldBBMin[1];
 			
 			// Skip the span if it's completely outside the heightfield bounding box
-			if (spanMax < 0.0f)
-			{
-				continue;
-			}
-			if (spanMin > by)
-			{
-				continue;
-			}
+			if (spanMax < 0.0f) { continue; }
+			if (spanMin > by) { continue; }
 			
 			// Clamp the span to the heightfield bounding box.
-			if (spanMin < 0.0f)
-			{
-				spanMin = 0;
-			}
-			if (spanMax > by)
-			{
-				spanMax = by;
-			}
+			if (spanMin < 0.0f) { spanMin = 0; }
+			if (spanMax > by) { spanMax = by; }
 
 			// Snap the span to the heightfield height grid.
 			unsigned short spanMinCellIndex = (unsigned short)Clamp((int)floorf(spanMin * inverseCellHeight), 0, RC_SPAN_MAX_HEIGHT);
 			unsigned short spanMaxCellIndex = (unsigned short)Clamp((int)ceilf(spanMax * inverseCellHeight), (int)spanMinCellIndex + 1, RC_SPAN_MAX_HEIGHT);
 
-			if (!addSpan(heightfield, x, z, spanMinCellIndex, spanMaxCellIndex, areaID, flagMergeThreshold))
-			{
-				return false;
-			}
+			if (!addSpan(heightfield, x, z, spanMinCellIndex, spanMaxCellIndex, areaID, flagMergeThreshold)) { return false; }
 		}
 	}
 
 	return true;
 }
 
-bool rcRasterizeTriangle(rcContext* context,
-                         const float* v0, const float* v1, const float* v2,
-                         const unsigned char areaID, Moss_RecastHeightfield& heightfield, const int flagMergeThreshold)
-{
+bool rcRasterizeTriangle(rcContext* context, const float* v0, const float* v1, const float* v2, const unsigned char areaID, Moss_RecastHeightfield& heightfield, const int flagMergeThreshold) {
 	rcAssert(context != NULL);
 
 	rcScopedTimer timer(context, RC_TIMER_RASTERIZE_TRIANGLES);
@@ -996,10 +950,8 @@ bool rcRasterizeTriangle(rcContext* context,
 	// Rasterize the single triangle.
 	const float inverseCellSize = 1.0f / heightfield.cs;
 	const float inverseCellHeight = 1.0f / heightfield.ch;
-	if (!rasterizeTri(v0, v1, v2, areaID, heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold))
-	{
-		context->log(RC_LOG_ERROR, "rcRasterizeTriangle: Out of memory.");
-		return false;
+	if (!rasterizeTri(v0, v1, v2, areaID, heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold)) {
+		context->log(RC_LOG_ERROR, "rcRasterizeTriangle: Out of memory."); return false;
 	}
 
 	return true;
@@ -1008,8 +960,7 @@ bool rcRasterizeTriangle(rcContext* context,
 bool rcRasterizeTriangles(rcContext* context,
                           const float* verts, const int /*nv*/,
                           const int* tris, const unsigned char* triAreaIDs, const int numTris,
-                          Moss_RecastHeightfield& heightfield, const int flagMergeThreshold)
-{
+                          Moss_RecastHeightfield& heightfield, const int flagMergeThreshold) {
 	rcAssert(context != NULL);
 
 	rcScopedTimer timer(context, RC_TIMER_RASTERIZE_TRIANGLES);
@@ -1017,13 +968,11 @@ bool rcRasterizeTriangles(rcContext* context,
 	// Rasterize the triangles.
 	const float inverseCellSize = 1.0f / heightfield.cs;
 	const float inverseCellHeight = 1.0f / heightfield.ch;
-	for (int triIndex = 0; triIndex < numTris; ++triIndex)
-	{
+	for (int triIndex = 0; triIndex < numTris; ++triIndex) {
 		const float* v0 = &verts[tris[triIndex * 3 + 0] * 3];
 		const float* v1 = &verts[tris[triIndex * 3 + 1] * 3];
 		const float* v2 = &verts[tris[triIndex * 3 + 2] * 3];
-		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold))
-		{
+		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold)) {
 			context->log(RC_LOG_ERROR, "rcRasterizeTriangles: Out of memory.");
 			return false;
 		}
@@ -1035,8 +984,7 @@ bool rcRasterizeTriangles(rcContext* context,
 bool rcRasterizeTriangles(rcContext* context,
                           const float* verts, const int /*nv*/,
                           const unsigned short* tris, const unsigned char* triAreaIDs, const int numTris,
-                          Moss_RecastHeightfield& heightfield, const int flagMergeThreshold)
-{
+                          Moss_RecastHeightfield& heightfield, const int flagMergeThreshold) {
 	rcAssert(context != NULL);
 
 	rcScopedTimer timer(context, RC_TIMER_RASTERIZE_TRIANGLES);
@@ -1044,13 +992,11 @@ bool rcRasterizeTriangles(rcContext* context,
 	// Rasterize the triangles.
 	const float inverseCellSize = 1.0f / heightfield.cs;
 	const float inverseCellHeight = 1.0f / heightfield.ch;
-	for (int triIndex = 0; triIndex < numTris; ++triIndex)
-	{
+	for (int triIndex = 0; triIndex < numTris; ++triIndex) {
 		const float* v0 = &verts[tris[triIndex * 3 + 0] * 3];
 		const float* v1 = &verts[tris[triIndex * 3 + 1] * 3];
 		const float* v2 = &verts[tris[triIndex * 3 + 2] * 3];
-		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold))
-		{
+		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold)) {
 			context->log(RC_LOG_ERROR, "rcRasterizeTriangles: Out of memory.");
 			return false;
 		}
@@ -1059,10 +1005,7 @@ bool rcRasterizeTriangles(rcContext* context,
 	return true;
 }
 
-bool rcRasterizeTriangles(rcContext* context,
-                          const float* verts, const unsigned char* triAreaIDs, const int numTris,
-                          Moss_RecastHeightfield& heightfield, const int flagMergeThreshold)
-{
+bool rcRasterizeTriangles(rcContext* context, const float* verts, const unsigned char* triAreaIDs, const int numTris, Moss_RecastHeightfield& heightfield, const int flagMergeThreshold) {
 	rcAssert(context != NULL);
 
 	rcScopedTimer timer(context, RC_TIMER_RASTERIZE_TRIANGLES);
@@ -1070,13 +1013,11 @@ bool rcRasterizeTriangles(rcContext* context,
 	// Rasterize the triangles.
 	const float inverseCellSize = 1.0f / heightfield.cs;
 	const float inverseCellHeight = 1.0f / heightfield.ch;
-	for (int triIndex = 0; triIndex < numTris; ++triIndex)
-	{
+	for (int triIndex = 0; triIndex < numTris; ++triIndex) {
 		const float* v0 = &verts[(triIndex * 3 + 0) * 3];
 		const float* v1 = &verts[(triIndex * 3 + 1) * 3];
 		const float* v2 = &verts[(triIndex * 3 + 2) * 3];
-		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold))
-		{
+		if (!rasterizeTri(v0, v1, v2, triAreaIDs[triIndex], heightfield, heightfield.bmin, heightfield.bmax, heightfield.cs, inverseCellSize, inverseCellHeight, flagMergeThreshold)) {
 			context->log(RC_LOG_ERROR, "rcRasterizeTriangles: Out of memory.");
 			return false;
 		}
@@ -1088,10 +1029,9 @@ bool rcRasterizeTriangles(rcContext* context,
 
 /*													*/
 
-struct rcLayerRegion
-{
-	unsigned char layers[RC_MAX_LAYERS];
-	unsigned char neis[RC_MAX_NEIS];
+struct rcLayerRegion {
+	unsigned char layers[MOSS_MAX_NAV_LAYERS];
+	unsigned char neis[MOSS_MAX_NEIS];
 	unsigned short ymin, ymax;
 	unsigned char layerId;		// Layer ID
 	unsigned char nlayers;		// Layer count
@@ -1102,20 +1042,15 @@ struct rcLayerRegion
 
 static bool contains(const unsigned char* a, const unsigned char an, const unsigned char v) {
 	const int n = (int)an;
-	for (int i = 0; i < n; ++i)
-	{
-		if (a[i] == v)
-			return true;
+	for (int i = 0; i < n; ++i) {
+		if (a[i] == v) { return true; }
 	}
 	return false;
 }
 
 static bool addUnique(unsigned char* a, unsigned char& an, int anMax, unsigned char v) {
-	if (contains(a, an, v))
-		return true;
-
-	if ((int)an >= anMax)
-		return false;
+	if (contains(a, an, v)) { return true; }
+	if ((int)an >= anMax) { return false; }
 
 	a[an] = v;
 	an++;
@@ -1123,9 +1058,7 @@ static bool addUnique(unsigned char* a, unsigned char& an, int anMax, unsigned c
 }
 
 
-inline bool overlapRange(const unsigned short amin, const unsigned short amax, const unsigned short bmin, const unsigned short bmax) {
-	return (amin > bmax || amax < bmin) ? false : true;
-}
+inline bool overlapRange(const unsigned short amin, const unsigned short amax, const unsigned short bmin, const unsigned short bmax) { return (amin > bmax || amax < bmin) ? false : true; }
 
 
 
@@ -1292,7 +1225,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 		{
 			const Moss_RecastCompactCell& c = chf.cells[x+y*w];
 			
-			unsigned char lregs[RC_MAX_LAYERS];
+			unsigned char lregs[MOSS_MAX_NAV_LAYERS];
 			int nlregs = 0;
 			
 			for (int i = (int)c.index, ni = (int)(c.index+c.count); i < ni; ++i)
@@ -1305,7 +1238,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 				regs[ri].ymax = max(regs[ri].ymax, s.y);
 				
 				// Collect all region layers.
-				if (nlregs < RC_MAX_LAYERS)
+				if (nlregs < MOSS_MAX_NAV_LAYERS)
 					lregs[nlregs++] = ri;
 				
 				// Update neighbours
@@ -1339,11 +1272,9 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 						rcLayerRegion& ri = regs[lregs[i]];
 						rcLayerRegion& rj = regs[lregs[j]];
 
-						if (!addUnique(ri.layers, ri.nlayers, RC_MAX_LAYERS, lregs[j]) ||
-							!addUnique(rj.layers, rj.nlayers, RC_MAX_LAYERS, lregs[i]))
-						{
-							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing RC_MAX_LAYERS.");
-							return false;
+						if (!addUnique(ri.layers, ri.nlayers, MOSS_MAX_NAV_LAYERS, lregs[j]) ||
+							!addUnique(rj.layers, rj.nlayers, MOSS_MAX_NAV_LAYERS, lregs[i])) {
+							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing MOSS_MAX_NAV_LAYERS."); return false;
 						}
 					}
 				}
@@ -1408,9 +1339,9 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 					// Merge current layers to root.
 					for (int k = 0; k < regn.nlayers; ++k)
 					{
-						if (!addUnique(root.layers, root.nlayers, RC_MAX_LAYERS, regn.layers[k]))
+						if (!addUnique(root.layers, root.nlayers, MOSS_MAX_NAV_LAYERS, regn.layers[k]))
 						{
-							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing RC_MAX_LAYERS.");
+							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing MOSS_MAX_NAV_LAYERS.");
 							return false;
 						}
 					}
@@ -1426,25 +1357,23 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 	// Merge non-overlapping regions that are close in height.
 	const unsigned short mergeHeight = (unsigned short)walkableHeight * 4;
 	
-	for (int i = 0; i < nregs; ++i)
-	{
+	for (int i = 0; i < nregs; ++i) {
 		rcLayerRegion& ri = regs[i];
 		if (!ri.base) continue;
 		
 		unsigned char newId = ri.layerId;
 		
-		for (;;)
-		{
+		for (;;) {
 			unsigned char oldId = 0xff;
 			
-			for (int j = 0; j < nregs; ++j)
-			{
+			for (int j = 0; j < nregs; ++j) {
 				if (i == j) continue;
 				rcLayerRegion& rj = regs[j];
 				if (!rj.base) continue;
 				
 				// Skip if the regions are not close to each other.
-				if (!overlapRange(ri.ymin,ri.ymax+mergeHeight, rj.ymin,rj.ymax+mergeHeight))
+				//AABB3::Overlap
+				if (!overlapRange(ri.ymin, ri.ymax+mergeHeight, rj.ymin, rj.ymax+mergeHeight))
 					continue;
 				// Skip if the height range would become too large.
 				const int ymin = min(ri.ymin, rj.ymin);
@@ -1481,20 +1410,16 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 				break;
 			
 			// Merge
-			for (int j = 0; j < nregs; ++j)
-			{
+			for (int j = 0; j < nregs; ++j) {
 				rcLayerRegion& rj = regs[j];
-				if (rj.layerId == oldId)
-				{
+				if (rj.layerId == oldId) {
 					rj.base = 0;
 					// Remap layerIds.
 					rj.layerId = newId;
 					// Add overlaid layers from 'rj' to 'ri'.
-					for (int k = 0; k < rj.nlayers; ++k)
-					{
-						if (!addUnique(ri.layers, ri.nlayers, RC_MAX_LAYERS, rj.layers[k]))
-						{
-							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing RC_MAX_LAYERS.");
+					for (int k = 0; k < rj.nlayers; ++k) {
+						if (!addUnique(ri.layers, ri.nlayers, MOSS_MAX_NAV_LAYERS, rj.layers[k])) {
+							MOSS_ERROR("rcBuildHeightfieldLayers: layer overflow (too many overlapping walkable platforms). Try increasing MOSS_MAX_NAV_LAYERS.");
 							return false;
 						}
 					}
@@ -1515,8 +1440,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 	layerId = 0;
 	for (int i = 0; i < nregs; ++i)
 		remap[regs[i].layerId] = 1;
-	for (int i = 0; i < 256; ++i)
-	{
+	for (int i = 0; i < 256; ++i) {
 		if (remap[i])
 			remap[i] = layerId++;
 		else
@@ -1549,8 +1473,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 	lset.nlayers = (int)layerId;
 	
 	lset.layers = (Moss_RecastHeightfieldLayer*)rcAlloc(sizeof(Moss_RecastHeightfieldLayer)*lset.nlayers, RC_ALLOC_PERM);
-	if (!lset.layers)
-	{
+	if (!lset.layers) {
 		MOSS_ERROR("rcBuildHeightfieldLayers: Out of memory 'layers' (%d).", lset.nlayers);
 		return false;
 	}
@@ -1558,8 +1481,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 
 	
 	// Store layers.
-	for (int i = 0; i < lset.nlayers; ++i)
-	{
+	for (int i = 0; i < lset.nlayers; ++i) {
 		unsigned char curId = (unsigned char)i;
 
 		Moss_RecastHeightfieldLayer* layer = &lset.layers[i];
@@ -1567,24 +1489,21 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 		const int gridSize = sizeof(unsigned char)*lw*lh;
 
 		layer->heights = (unsigned char*)rcAlloc(gridSize, RC_ALLOC_PERM);
-		if (!layer->heights)
-		{
+		if (!layer->heights) {
 			MOSS_ERROR("rcBuildHeightfieldLayers: Out of memory 'heights' (%d).", gridSize);
 			return false;
 		}
 		memset(layer->heights, 0xff, gridSize);
 
 		layer->areas = (unsigned char*)rcAlloc(gridSize, RC_ALLOC_PERM);
-		if (!layer->areas)
-		{
+		if (!layer->areas) {
 			MOSS_ERROR("rcBuildHeightfieldLayers: Out of memory 'areas' (%d).", gridSize);
 			return false;
 		}
 		memset(layer->areas, 0, gridSize);
 
 		layer->cons = (unsigned char*)rcAlloc(gridSize, RC_ALLOC_PERM);
-		if (!layer->cons)
-		{
+		if (!layer->cons) {
 			MOSS_ERROR("rcBuildHeightfieldLayers: Out of memory 'cons' (%d).", gridSize);
 			return false;
 		}
@@ -1592,10 +1511,8 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 		
 		// Find layer height bounds.
 		int hmin = 0, hmax = 0;
-		for (int j = 0; j < nregs; ++j)
-		{
-			if (regs[j].base && regs[j].layerId == curId)
-			{
+		for (int j = 0; j < nregs; ++j) {
+			if (regs[j].base && regs[j].layerId == curId) {
 				hmin = (int)regs[j].ymin;
 				hmax = (int)regs[j].ymax;
 			}
@@ -2118,10 +2035,11 @@ void rcMarkConvexPolyArea(rcContext* context, const float* verts, const int numV
 	float bmax[3];
 	rcVcopy(bmin, verts);
 	rcVcopy(bmax, verts);
-	for (int i = 1; i < numVerts; ++i)
-	{
+	for (int i = 1; i < numVerts; ++i) {
 		rcVmin(bmin, &verts[i * 3]);
+		//Vec3::Min(const Vec3 inV1, const Vec3 inV2);
 		rcVmax(bmax, &verts[i * 3]);
+		//Vec3::Max(const Vec3 inV1, const Vec3 inV2);
 	}
 	bmin[1] = minY;
 	bmax[1] = maxY;
@@ -3625,7 +3543,7 @@ static unsigned short getHeight(const float fx, const float fy, const float fz,
 	ix = Clamp(ix-hp.xmin, 0, hp.width - 1);
 	iz = Clamp(iz-hp.ymin, 0, hp.height - 1);
 	unsigned short h = hp.data[ix+iz*hp.width];
-	if (h == RC_UNSET_HEIGHT)
+	if (h == MOSS_UNSET_HEIGHT)
 	{
 		// Special case when data might be bad.
 		// Walk adjacent cells in a spiral up to 'radius', and look
@@ -3646,7 +3564,7 @@ static unsigned short getHeight(const float fx, const float fy, const float fz,
 			if (nx >= 0 && nz >= 0 && nx < hp.width && nz < hp.height)
 			{
 				const unsigned short nh = hp.data[nx + nz*hp.width];
-				if (nh != RC_UNSET_HEIGHT)
+				if (nh != MOSS_UNSET_HEIGHT)
 				{
 					const float d = fabsf(nh*ch - fy);
 					if (d < dmin)
@@ -3676,7 +3594,7 @@ static unsigned short getHeight(const float fx, const float fy, const float fz,
 			// a height, we abort the search.
 			if (i + 1 == nextRingIterStart)
 			{
-				if (h != RC_UNSET_HEIGHT)
+				if (h != MOSS_UNSET_HEIGHT)
 					break;
 
 				nextRingIterStart += nextRingIters;
@@ -4247,7 +4165,9 @@ static bool buildPolyDetail(rcContext* ctx, const float* in, const int nin,
 		for (int i = 1; i < nin; ++i)
 		{
 			rcVmin(bmin, &in[i*3]);
+			//Vec3::Min(const Vec3 inV1, const Vec3 inV2);
 			rcVmax(bmax, &in[i*3]);
+			//Vec3::Max(const Vec3 inV1, const Vec3 inV2);
 		}
 		int x0 = (int)floorf(bmin[0]/sampleDist);
 		int x1 = (int)ceilf(bmax[0]/sampleDist);
@@ -4347,7 +4267,7 @@ static void seedArrayWithPolyCenter(rcContext* ctx, const Moss_RecastCompactHeig
 	
 	// Find cell closest to a poly vertex
 	int startCellX = 0, startCellY = 0, startSpanIndex = -1;
-	int dmin = RC_UNSET_HEIGHT;
+	int dmin = MOSS_UNSET_HEIGHT;
 	for (int j = 0; j < npoly && dmin > 0; ++j)
 	{
 		for (int k = 0; k < 9 && dmin > 0; ++k)
@@ -4483,7 +4403,7 @@ static void getHeightData(rcContext* ctx, const Moss_RecastCompactHeightfield& c
 	// since border size offset is already removed from the polymesh vertices.
 	
 	queue.clear();
-	// Set all heights to RC_UNSET_HEIGHT.
+	// Set all heights to MOSS_UNSET_HEIGHT.
 	memset(hp.data, 0xff, sizeof(unsigned short)*hp.width*hp.height);
 
 	bool empty = true;
@@ -4577,7 +4497,7 @@ static void getHeightData(rcContext* ctx, const Moss_RecastCompactHeightfield& c
 			if ((unsigned int)hx >= (unsigned int)hp.width || (unsigned int)hy >= (unsigned int)hp.height)
 				continue;
 			
-			if (hp.data[hx + hy*hp.width] != RC_UNSET_HEIGHT)
+			if (hp.data[hx + hy*hp.width] != MOSS_UNSET_HEIGHT)
 				continue;
 			
 			const int ai = (int)chf.cells[ax + ay*chf.width].index + rcGetCon(cs, dir);
@@ -6187,7 +6107,9 @@ bool rcMergePolyMeshes(rcContext* ctx, Moss_RecastPolyMesh** meshes, const int n
 	for (int i = 0; i < nmeshes; ++i)
 	{
 		rcVmin(mesh.bmin, meshes[i]->bmin);
+		//Vec3::Min(const Vec3 inV1, const Vec3 inV2);
 		rcVmax(mesh.bmax, meshes[i]->bmax);
+		//Vec3::Max(const Vec3 inV1, const Vec3 inV2);
 		maxVertsPerMesh = max(maxVertsPerMesh, meshes[i]->nverts);
 		maxVerts += meshes[i]->nverts;
 		maxPolys += meshes[i]->npolys;

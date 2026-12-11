@@ -14,17 +14,16 @@ MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// 3 component vector (stored as 4 vectors).
 /// Note that we keep the 4th component the same as the 3rd component to avoid divisions by zero when MOSS_FLOATING_POINT_EXCEPTIONS_ENABLED defined
-class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) Vec3
-{
+class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) Vec3 {
 public:
 	MOSS_OVERRIDE_NEW_DELETE
 
 	// Underlying vector type
 	// using Type = Moss_f32vec4_t;
 #if defined(MOSS_SIMD_SSE)
-	using Type = __m128;
+	using Type = __m128; // Moss_Simd128f
 #elif defined(MOSS_SIMD_NEON)
-	using Type = float32x4_t;
+	using Type = float32x4_t; // Moss_Simd128f
 #else
 	using Type = Vec4::Type;
 #endif

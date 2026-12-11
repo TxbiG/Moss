@@ -74,7 +74,7 @@ struct AudioStream {
 };
 
 struct AudioStream2D {
-    AudioStream stream;
+    AudioStream* stream;
     float pan;
     float maxDistance = 100.0f;
 
@@ -84,7 +84,7 @@ struct AudioStream2D {
 };
 
 struct AudioStream3D { 
-    AudioStream stream;
+    AudioStream* stream;
 
     Vec3 position {0, 0, 0};
     Vec3 velocity {0, 0, 0};

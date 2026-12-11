@@ -5,24 +5,14 @@
 #include <new>
 
 
-#include "../navigation_intern.h"
+#include "navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
 	#include <Moss/Moss_Renderer.h>
 #endif // MOSS_DEBUG_RENDERER
 
-
-
-
-static const int MAX_ITERS_PER_UPDATE = 100;
-
-static const int MAX_PATHQUEUE_NODES = 4096;
-static const int MAX_COMMON_NODES = 512;
-
-
-
-
-
-
+static const int _MAX_ITERS_PER_UPDATE = 100;
+static const int _MAX_PATHQUEUE_NODES = 4096;
+static const int _MAX_COMMON_NODES = 512;
 
 
 Moss_RecastProximityGrid* dtAllocProximityGrid() {
@@ -38,8 +28,7 @@ void dtFreeProximityGrid(Moss_RecastProximityGrid* ptr) {
 }
 
 
-inline int hashPos2(int x, int y, int n)
-{
+inline int hashPos2(int x, int y, int n) {
 	return ((x*73856093) ^ (y*19349663)) & (n-1);
 }
 
@@ -63,8 +52,8 @@ Moss_RecastProximityGrid::~Moss_RecastProximityGrid()
 
 bool Moss_RecastProximityGrid::init(const int poolSize, const float cellSize)
 {
-	dtAssert(poolSize > 0);
-	dtAssert(cellSize > 0.0f);
+	MOSS_ASSERT(poolSize > 0);
+	MOSS_ASSERT(cellSize > 0.0f);
 	
 	m_cellSize = cellSize;
 	m_invCellSize = 1.0f / m_cellSize;
@@ -256,10 +245,8 @@ static float getDistanceToGoal(const Moss_RecastCrowdAgent3D* ag, const float ra
 	return range;
 }
 
-static void calcSmoothSteerDirection(const Moss_RecastCrowdAgent3D* ag, float* dir)
-{
-	if (!ag->ncorners)
-	{
+static void calcSmoothSteerDirection(const Moss_RecastCrowdAgent3D* ag, float* dir) {
+	if (!ag->ncorners) {
 		dtVset(dir, 0,0,0);
 		return;
 	}
@@ -284,10 +271,10 @@ static void calcSmoothSteerDirection(const Moss_RecastCrowdAgent3D* ag, float* d
 	dir[1] = 0;
 	dir[2] = dir0[2] - dir1[2]*len0*0.5f;
 	
-	rcVnormalize(dir);
+	dir.Normalized();
 }
 
-static void calcStraightSteerDirection(const Moss_RecastCrowdAgent3D* ag, float* dir)
+static void calcStraightSteerDirection(const Moss_RecastCrowdAgent3D* ag, Vec3* dir)
 {
 	if (!ag->ncorners)
 	{
@@ -296,25 +283,20 @@ static void calcStraightSteerDirection(const Moss_RecastCrowdAgent3D* ag, float*
 	}
 	dtVsub(dir, &ag->cornerVerts[0], ag->npos);
 	dir[1] = 0;
-	rcVnormalize(dir);
+	dir.Normalized();
 }
 
 static int addNeighbour(const int idx, const float dist, Moss_RecastCrowdNeighbour* neis, const int nneis, const int maxNeis)
 {
 	// Insert neighbour based on the distance.
 	Moss_RecastCrowdNeighbour* nei = 0;
-	if (!nneis)
-	{
-		nei = &neis[nneis];
-	}
-	else if (dist >= neis[nneis-1].dist)
-	{
+	if (!nneis) { nei = &neis[nneis]; }
+	else if (dist >= neis[nneis-1].dist) {
 		if (nneis >= maxNeis)
 			return nneis;
 		nei = &neis[nneis];
 	}
-	else
-	{
+	else {
 		int i;
 		for (i = 0; i < nneis; ++i)
 			if (dist <= neis[i].dist)
@@ -323,7 +305,7 @@ static int addNeighbour(const int idx, const float dist, Moss_RecastCrowdNeighbo
 		const int tgt = i+1;
 		const int n = dtMin(nneis-i, maxNeis-tgt);
 		
-		dtAssert(tgt+n <= maxNeis);
+		MOSS_ASSERT(tgt+n <= maxNeis);
 		
 		if (n > 0)
 			memmove(&neis[tgt], &neis[i], sizeof(Moss_RecastCrowdNeighbour)*n);
@@ -340,8 +322,7 @@ static int addNeighbour(const int idx, const float dist, Moss_RecastCrowdNeighbo
 
 static int getNeighbours(const float* pos, const float height, const float range,
 						 const Moss_RecastCrowdAgent3D* skip, Moss_RecastCrowdNeighbour* result, const int maxResult,
-						 Moss_RecastCrowdAgent3D** agents, const int /*nagents*/, Moss_RecastProximityGrid* grid)
-{
+						 Moss_RecastCrowdAgent3D** agents, const int /*nagents*/, Moss_RecastProximityGrid* grid) {
 	int n = 0;
 	
 	static const int MAX_NEIS = 32;
@@ -395,7 +376,7 @@ static int addToOptQueue(Moss_RecastCrowdAgent3D* newag, Moss_RecastCrowdAgent3D
 		const int tgt = i+1;
 		const int n = dtMin(nagents-i, maxAgents-tgt);
 		
-		dtAssert(tgt+n <= maxAgents);
+		MOSS_ASSERT(tgt+n <= maxAgents);
 		
 		if (n > 0)
 			memmove(&agents[tgt], &agents[i], sizeof(Moss_RecastCrowdAgent3D*)*n);
@@ -431,7 +412,7 @@ static int addToPathQueue(Moss_RecastCrowdAgent3D* newag, Moss_RecastCrowdAgent3
 		const int tgt = i+1;
 		const int n = dtMin(nagents-i, maxAgents-tgt);
 		
-		dtAssert(tgt+n <= maxAgents);
+		MOSS_ASSERT(tgt+n <= maxAgents);
 		
 		if (n > 0)
 			memmove(&agents[tgt], &agents[i], sizeof(Moss_RecastCrowdAgent3D*)*n);
@@ -577,7 +558,7 @@ bool Moss_RecastCrowd3D::init(const int maxAgents, const float maxAgentRadius, M
 	if (!m_pathResult)
 		return false;
 	
-	if (!m_pathq.init(m_maxPathResult, MAX_PATHQUEUE_NODES, nav))
+	if (!m_pathq.init(m_maxPathResult, _MAX_PATHQUEUE_NODES, nav))
 		return false;
 	
 	m_agents = (Moss_RecastCrowdAgent3D*)dtAlloc(sizeof(Moss_RecastCrowdAgent3D)*m_maxAgents, DT_ALLOC_PERM);
@@ -605,7 +586,7 @@ bool Moss_RecastCrowd3D::init(const int maxAgents, const float maxAgentRadius, M
 	m_navquery = dtAllocNavMeshQuery();
 	if (!m_navquery)
 		return false;
-	if (dtStatusFailed(m_navquery->init(nav, MAX_COMMON_NODES)))
+	if (dtStatusFailed(m_navquery->init(nav, _MAX_COMMON_NODES)))
 		return false;
 	
 	return true;
@@ -845,7 +826,7 @@ void Moss_RecastCrowd3D::updateMoveRequest(const float /*dt*/)
 		{
 			const dtPolyRef* path = ag->corridor.getPath();
 			const int npath = ag->corridor.getPathCount();
-			dtAssert(npath);
+			MOSS_ASSERT(npath);
 
 			static const int MAX_RES = 32;
 			float reqPos[3];
@@ -929,7 +910,7 @@ void Moss_RecastCrowd3D::updateMoveRequest(const float /*dt*/)
 
 	
 	// Update requests.
-	m_pathq.update(MAX_ITERS_PER_UPDATE);
+	m_pathq.update(_MAX_ITERS_PER_UPDATE);
 
 	Moss_RecastStatus status;
 
@@ -960,7 +941,7 @@ void Moss_RecastCrowd3D::updateMoveRequest(const float /*dt*/)
 			{
 				const dtPolyRef* path = ag->corridor.getPath();
 				const int npath = ag->corridor.getPathCount();
-				dtAssert(npath);
+				MOSS_ASSERT(npath);
 				
 				// Apply results.
 				float targetPos[3];
@@ -1557,8 +1538,7 @@ void Moss_RecastCrowd3D::update(const float dt, Moss_CrowdAgent3DDebugInfo* debu
 	}
 	
 	// Update agents using off-mesh connection.
-	for (int i = 0; i < nagents; ++i)
-	{
+	for (int i = 0; i < nagents; ++i) {
 		Moss_RecastCrowdAgent3D* ag = agents[i];
 		const int idx = (int)(ag - m_agents);
 
@@ -1579,15 +1559,13 @@ void Moss_RecastCrowd3D::update(const float dt, Moss_CrowdAgent3DDebugInfo* debu
 		// Update position
 		const float ta = anim->tmax*0.15f;
 		const float tb = anim->tmax;
-		if (anim->t < ta)
-		{
+		if (anim->t < ta) {
 			const float u = tween(anim->t, 0.0, ta);
-			dtVlerp(ag->npos, anim->initPos, anim->startPos, u);
+			ag->npos.Lerp(anim->initPos, anim->startPos, u);
 		}
-		else
-		{
+		else {
 			const float u = tween(anim->t, ta, tb);
-			dtVlerp(ag->npos, anim->startPos, anim->endPos, u);
+			ag->npos.Lerp(anim->startPos, anim->endPos, u);
 		}
 			
 		// Update velocity.
@@ -1644,7 +1622,7 @@ void Moss_RecastLocalBoundary::addSegment(const float dist, const float* s)
 				break;
 		const int tgt = i+1;
 		const int n = dtMin(m_nsegs-i, MAX_LOCAL_SEGS-tgt);
-		dtAssert(tgt+n <= MAX_LOCAL_SEGS);
+		MOSS_ASSERT(tgt+n <= MAX_LOCAL_SEGS);
 		if (n > 0)
 			memmove(&m_segs[tgt], &m_segs[i], sizeof(Segment)*n);
 		seg = &m_segs[i];
@@ -1715,20 +1693,20 @@ bool Moss_RecastLocalBoundary::isValid(Moss_RecastNavMeshQuery* navquery, const 
 
 /*													*/
 
-static int sweepCircleCircle(const float* c0, const float r0, const float* v,
+static int sweepCircleCircle(const float* c0, const float r0, const Vec3* v,
 							 const float* c1, const float r1,
 							 float& tmin, float& tmax)
 {
 	static const float EPS = 0.0001f;
-	float s[3];
+	Vec3 s;
 	dtVsub(s,c1,c0);
 	float r = r0+r1;
-	float c = dtVdot2D(s,s) - r*r;
-	float a = dtVdot2D(v,v);
+	float c = s.Dot(s) - r*r;
+	float a = v.Dot(v);
 	if (a < EPS) return 0;	// not moving
 	
 	// Overlap, calc time to exit.
-	float b = dtVdot2D(v,s);
+	float b = v.Dot(s);
 	float d = b*b - a*c;
 	if (d < 0.0f) return 0; // no intersection.
 	a = 1.0f / a;
@@ -1738,19 +1716,17 @@ static int sweepCircleCircle(const float* c0, const float r0, const float* v,
 	return 1;
 }
 
-static int isectRaySeg(const float* ap, const float* u,
-					   const float* bp, const float* bq,
-					   float& t)
+static int isectRaySeg(const float* ap, const float* u, const float* bp, const float* bq, float& t)
 {
-	float v[3], w[3];
+	Vec3 v, w;
 	dtVsub(v,bq,bp);
 	dtVsub(w,ap,bp);
-	float d = dtVperp2D(u,v);
+	float d = u.Cross(v);
 	if (fabsf(d) < 1e-6f) return 0;
 	d = 1.0f/d;
-	t = dtVperp2D(v,w) * d;
+	t = u.Cross(w)* d;
 	if (t < 0 || t > 1) return 0;
-	float s = dtVperp2D(u,w) * d;
+	float s = u.Cross(w) * d;
 	if (s < 0 || s > 1) return 0;
 	return 1;
 }
@@ -1798,7 +1774,7 @@ Moss_RecastObstacleAvoidanceDebugData::~Moss_RecastObstacleAvoidanceDebugData()
 		
 bool Moss_RecastObstacleAvoidanceDebugData::init(const int maxSamples)
 {
-	dtAssert(maxSamples);
+	MOSS_ASSERT(maxSamples);
 	m_maxSamples = maxSamples;
 
 	m_vel = (float*)dtAlloc(sizeof(float)*3*m_maxSamples, DT_ALLOC_PERM);
@@ -1836,13 +1812,13 @@ void Moss_RecastObstacleAvoidanceDebugData::addSample(const float* vel, const fl
 {
 	if (m_nsamples >= m_maxSamples)
 		return;
-	dtAssert(m_vel);
-	dtAssert(m_ssize);
-	dtAssert(m_pen);
-	dtAssert(m_vpen);
-	dtAssert(m_vcpen);
-	dtAssert(m_spen);
-	dtAssert(m_tpen);
+	MOSS_ASSERT(m_vel);
+	MOSS_ASSERT(m_ssize);
+	MOSS_ASSERT(m_pen);
+	MOSS_ASSERT(m_vpen);
+	MOSS_ASSERT(m_vcpen);
+	MOSS_ASSERT(m_spen);
+	MOSS_ASSERT(m_tpen);
 	dtVcopy(&m_vel[m_nsamples*3], vel);
 	m_ssize[m_nsamples] = ssize;
 	m_pen[m_nsamples] = pen;
@@ -2042,7 +2018,7 @@ float Moss_RecastObstacleAvoidanceQuery::processSample(const float* vcand, const
 		dtVsub(vab, vab, cir->vel);
 		
 		// Side
-		side += Clamp(dtMin(dtVdot2D(cir->dp,vab)*0.5f+0.5f, dtVdot2D(cir->np,vab)*2), 0.0f, 1.0f);
+		side += Clamp(dtMin(cir->dp.Dot(vab)*0.5f + 0.5f, cir->np.Dot(vab)*2), 0.0f, 1.0f);
 		nside++;
 		
 		float htmin = 0, htmax = 0;
@@ -2076,12 +2052,12 @@ float Moss_RecastObstacleAvoidanceQuery::processSample(const float* vcand, const
 		if (seg->touch)
 		{
 			// Special case when the agent is very close to the segment.
-			float sdir[3], snorm[3];
+			Vec3 sdir, snorm;
 			dtVsub(sdir, seg->q, seg->p);
 			snorm[0] = -sdir[2];
 			snorm[2] = sdir[0];
 			// If the velocity is pointing towards the segment, no collision.
-			if (dtVdot2D(snorm, vcand) < 0.0f)
+			if (snorm.Dot(vcand) < 0.0f)
 				continue;
 			// Else immediate collision.
 			htmin = 0.0f;
@@ -2385,7 +2361,7 @@ int dtMergeCorridorEndMoved(dtPolyRef* path, const int npath, const int maxPath,
 	const int ppos = furthestPath+1;
 	const int vpos = furthestVisited+1;
 	const int count = dtMin(nvisited-vpos, maxPath-ppos);
-	dtAssert(ppos+count <= maxPath);
+	MOSS_ASSERT(ppos+count <= maxPath);
 	if (count)
 		memcpy(path+ppos, visited+vpos, sizeof(dtPolyRef)*count);
 	
@@ -2491,7 +2467,7 @@ Moss_RecastPathCorridor::~Moss_RecastPathCorridor() { MOSS_FREE(m_path); }
 /// @warning Cannot be called more than once.
 bool Moss_RecastPathCorridor::init(const int maxPath)
 {
-	dtAssert(!m_path);
+	MOSS_ASSERT(!m_path);
 	m_path = (dtPolyRef*)dtAlloc(sizeof(dtPolyRef)*maxPath, DT_ALLOC_PERM);
 	if (!m_path)
 		return false;
@@ -2506,7 +2482,7 @@ bool Moss_RecastPathCorridor::init(const int maxPath)
 /// equal to the position.
 void Moss_RecastPathCorridor::reset(dtPolyRef ref, const float* pos)
 {
-	dtAssert(m_path);
+	MOSS_ASSERT(m_path);
 	dtVcopy(m_pos, pos);
 	dtVcopy(m_target, pos);
 	m_path[0] = ref;
@@ -2529,8 +2505,8 @@ int Moss_RecastPathCorridor::findCorners(float* cornerVerts, unsigned char* corn
 							  dtPolyRef* cornerPolys, const int maxCorners,
 							  Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* /*filter*/)
 {
-	dtAssert(m_path);
-	dtAssert(m_npath);
+	MOSS_ASSERT(m_path);
+	MOSS_ASSERT(m_npath);
 	
 	static const float MIN_TARGET_DIST = 0.01f;
 	
@@ -2587,7 +2563,7 @@ This function is not suitable for long distance searches.
 void Moss_RecastPathCorridor::optimizePathVisibility(const float* next, const float pathOptimizationRange,
 										  Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* filter)
 {
-	dtAssert(m_path);
+	MOSS_ASSERT(m_path);
 	
 	// Clamp the ray to max distance.
 	float goal[3];
@@ -2629,9 +2605,9 @@ the call to match the needs to the agent.
 */
 bool Moss_RecastPathCorridor::optimizePathTopology(Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* filter)
 {
-	dtAssert(navquery);
-	dtAssert(filter);
-	dtAssert(m_path);
+	MOSS_ASSERT(navquery);
+	MOSS_ASSERT(filter);
+	MOSS_ASSERT(m_path);
 	
 	if (m_npath < 3)
 		return false;
@@ -2658,9 +2634,9 @@ bool Moss_RecastPathCorridor::moveOverOffmeshConnection(dtPolyRef offMeshConRef,
 											   float* startPos, float* endPos,
 											   Moss_RecastNavMeshQuery* navquery)
 {
-	dtAssert(navquery);
-	dtAssert(m_path);
-	dtAssert(m_npath);
+	MOSS_ASSERT(navquery);
+	MOSS_ASSERT(m_path);
+	MOSS_ASSERT(m_npath);
 
 	// Advance the path up to and over the off-mesh connection.
 	dtPolyRef prevRef = 0, polyRef = m_path[0];
@@ -2686,7 +2662,7 @@ bool Moss_RecastPathCorridor::moveOverOffmeshConnection(dtPolyRef offMeshConRef,
 	refs[1] = polyRef;
 	
 	const Moss_RecastNavMesh* nav = navquery->getAttachedNavMesh();
-	dtAssert(nav);
+	MOSS_ASSERT(nav);
 
 	Moss_RecastStatus status = nav->getOffMeshConnectionPolyEndPoints(refs[0], refs[1], startPos, endPos);
 	if (dtStatusSucceed(status))
@@ -2715,8 +2691,8 @@ or it can't be reached using a local search.
 */
 bool Moss_RecastPathCorridor::movePosition(const float* npos, Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* filter)
 {
-	dtAssert(m_path);
-	dtAssert(m_npath);
+	MOSS_ASSERT(m_path);
+	MOSS_ASSERT(m_npath);
 	
 	// Move along navmesh and update new position.
 	float result[3];
@@ -2753,8 +2729,8 @@ The resulting target will differ from the desired target if the desired target i
 */
 bool Moss_RecastPathCorridor::moveTargetPosition(const float* npos, Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* filter)
 {
-	dtAssert(m_path);
-	dtAssert(m_npath);
+	MOSS_ASSERT(m_path);
+	MOSS_ASSERT(m_npath);
 	
 	// Move along navmesh and update new position.
 	float result[3];
@@ -2787,9 +2763,9 @@ bool Moss_RecastPathCorridor::moveTargetPosition(const float* npos, Moss_RecastN
 /// @warning The size of the path must not exceed the size of corridor's path buffer set during #init().
 void Moss_RecastPathCorridor::setCorridor(const float* target, const dtPolyRef* path, const int npath)
 {
-	dtAssert(m_path);
-	dtAssert(npath > 0);
-	dtAssert(npath <= m_maxPath);
+	MOSS_ASSERT(m_path);
+	MOSS_ASSERT(npath > 0);
+	MOSS_ASSERT(npath <= m_maxPath);
 	
 	dtVcopy(m_target, target);
 	memcpy(m_path, path, sizeof(dtPolyRef)*npath);
@@ -2798,7 +2774,7 @@ void Moss_RecastPathCorridor::setCorridor(const float* target, const dtPolyRef* 
 
 bool Moss_RecastPathCorridor::fixPathStart(dtPolyRef safeRef, const float* safePos)
 {
-	dtAssert(m_path);
+	MOSS_ASSERT(m_path);
 
 	dtVcopy(m_pos, safePos);
 	if (m_npath < 3 && m_npath > 0)
@@ -2820,9 +2796,9 @@ bool Moss_RecastPathCorridor::fixPathStart(dtPolyRef safeRef, const float* safeP
 bool Moss_RecastPathCorridor::trimInvalidPath(dtPolyRef safeRef, const float* safePos,
 									 Moss_RecastNavMeshQuery* navquery, const Moss_RecastQueryFilter* filter)
 {
-	dtAssert(navquery);
-	dtAssert(filter);
-	dtAssert(m_path);
+	MOSS_ASSERT(navquery);
+	MOSS_ASSERT(filter);
+	MOSS_ASSERT(m_path);
 	
 	// Keep valid path as far as possible.
 	int n = 0;

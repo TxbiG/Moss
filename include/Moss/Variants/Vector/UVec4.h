@@ -8,14 +8,13 @@
 
 MOSS_SUPPRESS_WARNINGS_BEGIN
 
-class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) UVec4
-{
+class [[nodiscard]] alignas(MOSS_VECTOR_ALIGNMENT) UVec4 {
 public:
 	MOSS_OVERRIDE_NEW_DELETE
 
 	// Underlying vector type
 #if defined(MOSS_SIMD_SSE)
-	using Type = __m128i;
+	using Type = __m128i; // Moss_Simd128i;
 #elif defined(MOSS_SIMD_NEON)
 	using Type = uint32x4_t;
 #else

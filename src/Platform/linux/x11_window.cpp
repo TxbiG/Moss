@@ -38,14 +38,16 @@ static Moss_InputState io{};
 static int pads_fd[4] = { -1, -1, -1, -1 };
 
 Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Monitor* monitor, Moss_Window* share) {
+
     Moss_Window* window = (Moss_Window*)calloc(1, sizeof(Moss_Window));
+    //Moss_Window* window = new (std::nothrow) Moss_Window{};
     if (!window) return NULL;
 
-    window->width = width;
-    window->height = height;
+    XSetWindowAttributes swa = {0};
+    swa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | StructureNotifyMask;
 
 #ifdef MOSS_GRAPHICS_OPENGL
-    int fbcount;
+    int fbcount = 0;
     int attribs[] = {
         GLX_X_RENDERABLE, True,
         GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT,
@@ -62,27 +64,22 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     };
 
     GLXFBConfig* fbc = x11.glx.ChooseFBConfig(x11.display, x11.screen, attribs, &fbcount);
-    if (!fbc) return NULL;
+    if (!fbc || fbcount == 0) goto fail;
 
-    XVisualInfo* vi = x11.glx.GetVisualFromFBConfig(x11.display, fbc[0]);
-    if (!vi) return NULL;
+    GLXFBConfig chosenFbc = fbc[0];
+    XFree(fbc); // Free the array immediately so it never leaks!
 
-    window->visual = vi;
-    window->colormap = XCreateColormap(x11.display, x11.root, vi->visual, AllocNone);
+    window->visual = x11.glx.GetVisualFromFBConfig(x11.display, chosenFbc);
+    if (!window->visual) goto fail;
 
-    XSetWindowAttributes swa;
+    window->colormap = XCreateColormap(x11.display, x11.root, window->visual->visual, AllocNone);
     swa.colormap = window->colormap;
-    swa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | StructureNotifyMask;
 
-    window->handle = XCreateWindow(x11.display, x11.root, 0, 0, width, height, 0, vi->depth, InputOutput, vi->visual,
-                                   CWColormap | CWEventMask, &swa);
+    window->handle = XCreateWindow(x11.display, x11.root, 0, 0, width, height, 0, window->visual->depth, InputOutput, window->visual->visual, CWColormap | CWEventMask, &swa);
+    if (!window->handle) goto fail;
 
-    XStoreName(x11.display, window->handle, title);
-
-    x11.WM_DELETE_WINDOW = XInternAtom(x11.display, "WM_DELETE_WINDOW", False);
-    XSetWMProtocols(x11.display, window->handle, &x11.WM_DELETE_WINDOW, 1);
-
-    window->glxWindow = x11.glx.CreateWindow(x11.display, fbc[0], window->handle, NULL);
+    window->glxWindow = x11.glx.CreateWindow(x11.display, chosenFbc, window->handle, NULL);
+    if (!window->glxWindow) goto fail;
 
     int contextAttribs[] = {
         GLX_CONTEXT_MAJOR_VERSION_ARB, 4,
@@ -91,23 +88,46 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
         None
     };
 
-    window->glxContext = x11.glx.CreateContextAttribsARB(x11.display, fbc[0], share ? share->glxContext : NULL, True, contextAttribs);
-
-    if (!window->glxContext) { return NULL; }
+    window->glxContext = x11.glx.CreateContextAttribsARB(x11.display, chosenFbc, share ? share->glxContext : NULL, True, contextAttribs);
+    if (!window->glxContext) goto fail;
 
     x11.glx.MakeCurrent(x11.display, window->glxWindow, window->glxContext);
+#endif // MOSS_GRAPHICS_OPENGL
+
+#ifdef MOSS_GRAPHICS_VULKAN
+    // Vulkan uses a standard X11 window with the default visual/depth
+    Visual* defaultVisual = DefaultVisual(x11.display, x11.screen);
+    int defaultDepth = DefaultDepth(x11.display, x11.screen);
+
+    window->colormap = XCreateColormap(x11.display, x11.root, defaultVisual, AllocNone);
+    swa.colormap = window->colormap;
+
+    window->handle = XCreateWindow(x11.display, x11.root, 0, 0, width, height, 0, defaultDepth, InputOutput, defaultVisual, CWColormap | CWEventMask, &swa);
+    if (!window->handle) goto fail;
+    // Later, pass x11.display and window->handle to vkCreateXlibSurfaceKHR
+#endif // MOSS_GRAPHICS_VULKAN
+
+    // Shared X11 setup for both OpenGL and Vulkan
+    XStoreName(x11.display, window->handle, title);
+
+    x11.WM_DELETE_WINDOW = XInternAtom(x11.display, "WM_DELETE_WINDOW", False);
+    XSetWMProtocols(x11.display, window->handle, &x11.WM_DELETE_WINDOW, 1);
 
     XMapWindow(x11.display, window->handle);
     XFlush(x11.display);
-
-#endif // MOSS_GRAPHICS_OPENGL
+    
+    window->title = title;
+    window->width = width;
+    window->height = height;
+    //window->monitor = monitor;
+    //window->share = share;
+    
     return window;
 }
 
 
 void Moss_TerminateWindow(Moss_Window* window) {
-    if (!window)
-        return;
+    if (!window) { return; }
 
 #ifdef MOSS_GRAPHICS_OPENGL
     if (window->glxContext) {
