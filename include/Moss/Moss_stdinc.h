@@ -146,7 +146,7 @@
  * (Renderer, Audio, Platform, Physics, etc.) are initialized and operated.
  */
 
-// Add SIMD, Multithreading
+// Multithreading
 
 #ifndef MOSS_STDINC_H
 #define MOSS_STDINC_H
@@ -974,7 +974,7 @@ struct MossAssertInitializer
 inline MossAssertInitializer gMossAssertInitializer;
 
 // Platform-specific debug break
-#if defined(_WIN32)
+#if defined(MOSS_PLATFORM_WINDOWS)
     #define DEBUG_BREAK() __debugbreak()
 #elif defined(__linux__) || defined(__APPLE__)
     #define DEBUG_BREAK() __builtin_trap()
@@ -1297,6 +1297,137 @@ enum {
 	SWIZZLE_UNUSED = 2,		// We always use the Z component when we don't specifically want to initialize a value, this is consistent with what is done in Vec3(x, y, z), Vec3(Float3 &) and Vec3::LoadFloat3Unsafe
 };
 
+enum class Moss_RandomStatus {
+    MOSS_RANDOM_STATUS_OK = 0,
+    MOSS_RANDOM_STATUS_INVALID_ARGUMENT = 1,
+    MOSS_RANDOM_STATUS_OUT_OF_MEMORY = 2,
+    MOSS_RANDOM_STATUS_SYSTEM_FAILURE = 3,
+    MOSS_RANDOM_STATUS_UNSUPPORTED = 4,
+    MOSS_RANDOM_STATUS_INVALID_STATE = 5
+};
+
+enum class Moss_RandomAlgorithm {
+    MOSS_RANDOM_ALGORITHM_INVALID = -1,
+    MOSS_RANDOM_ALGORITHM_PCG32 = 0,
+    MOSS_RANDOM_ALGORITHM_XOSHIRO256SS = 1,
+    MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 = 2,
+    MOSS_RANDOM_ALGORITHM_SPLITMIX64 = 3
+};
+
+#if defined(__AVX2__)
+    #include <immintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef __m256  Moss_Simd256f;
+    typedef __m256d Moss_Simd256d;
+    typedef __m256i Moss_Simd256i;
+#elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+    #include <emmintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef struct { __m128 lo, hi; }  Moss_Simd256f;
+    typedef struct { __m128d lo, hi; } Moss_Simd256d;
+    typedef struct { __m128i lo, hi; } Moss_Simd256i;
+#elif defined(__e2k__)
+    /* Elbrus (MCST LCC) translates x86 SSE/AVX intrinsics natively via x86intrin.h */
+    #include <e2kintrin.h>
+    #include <x86intrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    #if defined(__AVX2__) || defined(__AVX__)
+        typedef __m256  Moss_Simd256f;
+        typedef __m256d Moss_Simd256d;
+        typedef __m256i Moss_Simd256i;
+    #else
+        typedef struct { __m128 lo, hi; }  Moss_Simd256f;
+        typedef struct { __m128d lo, hi; } Moss_Simd256d;
+        typedef struct { __m128i lo, hi; } Moss_Simd256i;
+    #endif
+#elif defined(__ARM_NEON)
+    #include <arm_neon.h>
+    typedef float32x4_t Moss_Simd128f;
+    typedef float64x2_t Moss_Simd128d;
+    typedef int32x4_t   Moss_Simd128i;
+    typedef struct { float32x4_t lo, hi; } Moss_Simd256f;
+    typedef struct { float64x2_t lo, hi; } Moss_Simd256d;
+    typedef struct { int32x4_t lo, hi; }   Moss_Simd256i;
+#elif defined(__loongarch_asx)
+    /* LoongArch 256-bit LASX (also implies 128-bit LSX) */
+    #include <lsxintrin.h>
+    #include <lasxintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef __m256  Moss_Simd256f;
+    typedef __m256d Moss_Simd256d;
+    typedef __m256i Moss_Simd256i;
+#elif defined(__loongarch_sx)
+    /* LoongArch 128-bit LSX */
+    #include <lsxintrin.h>
+    typedef __m128  Moss_Simd128f;
+    typedef __m128d Moss_Simd128d;
+    typedef __m128i Moss_Simd128i;
+    typedef struct { __m128 lo, hi; }  Moss_Simd256f;
+    typedef struct { __m128d lo, hi; } Moss_Simd256d;
+    typedef struct { __m128i lo, hi; } Moss_Simd256i;
+#elif defined(__powerpc__) && (defined(__VSX__) || defined(__ALTIVEC__))
+    #include <altivec.h>
+    /* Prevent <altivec.h> macros from breaking C++ std::vector or standard bool */
+    #undef vector
+    #undef pixel
+    #undef bool
+    typedef __vector float Moss_Simd128f;
+    typedef __vector int   Moss_Simd128i;
+    #if defined(__VSX__)
+        typedef __vector double Moss_Simd128d;
+    #else
+        /* Classic AltiVec lacks native 64-bit double vectors */
+        typedef struct { double v[2]; } Moss_Simd128d;
+    #endif
+    typedef struct { Moss_Simd128f lo, hi; } Moss_Simd256f;
+    typedef struct { Moss_Simd128d lo, hi; } Moss_Simd256d;
+    typedef struct { Moss_Simd128i lo, hi; } Moss_Simd256i;
+#elif defined(__riscv) && defined(__riscv_v_intrinsic) && (__riscv_v_intrinsic >= 1000000)
+    #include <riscv_vector.h>
+    typedef vfloat32m1_t Moss_Simd128f;
+    typedef vfloat64m1_t Moss_Simd128d;
+    typedef vint32m1_t   Moss_Simd128i;
+    typedef vfloat32m2_t Moss_Simd256f;
+    typedef vfloat64m2_t Moss_Simd256d;
+    typedef vint32m2_t   Moss_Simd256i;
+#else
+    typedef struct { float v[4]; }    Moss_Simd128f;
+    typedef struct { double v[2]; }   Moss_Simd128d;
+    typedef struct { int32_t v[4]; }  Moss_Simd128i;
+    typedef struct { float v[8]; }    Moss_Simd256f;
+    typedef struct { double v[4]; }   Moss_Simd256d;
+    typedef struct { int32_t v[8]; }  Moss_Simd256i;
+#endif
+
+typedef struct Moss_RandomGenerator Moss_RandomGenerator;
+
+#define MOSS_RANDOM_STATE_VERSION 1u
+#define MOSS_RANDOM_STATE_WORD_COUNT 8u
+
+typedef struct Moss_RandomState {
+    uint32_t version;
+    uint32_t algorithm;
+    uint64_t words[MOSS_RANDOM_STATE_WORD_COUNT];
+    uint32_t auxiliary[4];
+    uint32_t has_normal_spare;
+    double normal_spare;
+};
+
+/* Optional physical/hardware TRNG integration supplied by the application. */
+typedef Moss_RandomStatus (*Moss_RandomTrueProviderFn)(void* user_data, void* destination, size_t size);
+
+typedef struct Moss_RandomTrueProvider {
+    Moss_RandomTrueProviderFn fill_bytes;
+    void* user_data;
+} Moss_RandomTrueProvider;
 
 
 using Moss_TimerID = uint32_t;
@@ -1497,8 +1628,7 @@ MOSS_INLINE To BitCast(const From &inValue) {
 	static_assert(std::is_trivially_constructible_v<To>);
 	static_assert(sizeof(From) == sizeof(To));
 
-	union FromTo
-	{
+	union FromTo {
 		To			mTo;
 		From		mFrom;
 	};
@@ -1611,193 +1741,8 @@ MOSS_API int  Moss_GetDayOfWeek(int year, int month, int day);
 MOSS_API bool Moss_FormatTime(char* outBuf, size_t bufSize, const char* fmt, const Moss_DateTime* dt);
 MOSS_API bool Moss_FormatTimeNow(char* outBuf, size_t bufSize, const char* fmt, bool localTime);
 
-// Explicit state API (Thread-safe & deterministic)
-MOSS_API void     Moss_RngSeed(Moss_RNG* rng, uint64_t seed, uint64_t sequence);
-MOSS_API uint32_t Moss_RngNextU32(Moss_RNG* rng);
-MOSS_API uint32_t Moss_RngBoundU32(Moss_RNG* rng, uint32_t bound); // Unbiased [0, bound)
-MOSS_API int32_t  Moss_RngRangeI32(Moss_RNG* rng, int32_t min, int32_t max); // Inclusive [min, max]
-MOSS_API float    Moss_RngNextFloat(Moss_RNG* rng); // [0.0f, 1.0f)
-MOSS_API float    Moss_RngRangeFloat(Moss_RNG* rng, float min, float max);
-MOSS_API float    Moss_RngGaussian(Moss_RNG* rng, float mean, float stddev);
-
-// Convenience global API (wraps a default global Moss_RNG)
-MOSS_API void     Moss_srand(uint64_t seed);
-MOSS_API int32_t  Moss_rand(int32_t n);
-MOSS_API int32_t  Moss_randi(void);
-MOSS_API float    Moss_randf(void);
-MOSS_API int32_t  Moss_randi_range(int32_t from, int32_t to);
-MOSS_API float    Moss_randf_range(float from, float to);
-MOSS_API float    Moss_rand_gaussian(float mean, float stddev);
-
-#ifdef MOSS_SIMD_NEON
-// Constructing NEON values
-#ifdef MOSS_COMPILER_MSVC
-	#define MOSS_NEON_INT32x4(v1, v2, v3, v4) { int64_t(v1) + (int64_t(v2) << 32), int64_t(v3) + (int64_t(v4) << 32) }
-	#define MOSS_NEON_UINT32x4(v1, v2, v3, v4) { uint64_t(v1) + (uint64_t(v2) << 32), uint64_t(v3) + (uint64_t(v4) << 32) }
-	#define MOSS_NEON_INT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { int64_t(v1) + (int64_t(v2) << 8) + (int64_t(v3) << 16) + (int64_t(v4) << 24) + (int64_t(v5) << 32) + (int64_t(v6) << 40) + (int64_t(v7) << 48) + (int64_t(v8) << 56), int64_t(v9) + (int64_t(v10) << 8) + (int64_t(v11) << 16) + (int64_t(v12) << 24) + (int64_t(v13) << 32) + (int64_t(v14) << 40) + (int64_t(v15) << 48) + (int64_t(v16) << 56) }
-	#define MOSS_NEON_UINT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { uint64_t(v1) + (uint64_t(v2) << 8) + (uint64_t(v3) << 16) + (uint64_t(v4) << 24) + (uint64_t(v5) << 32) + (uint64_t(v6) << 40) + (uint64_t(v7) << 48) + (uint64_t(v8) << 56), uint64_t(v9) + (uint64_t(v10) << 8) + (uint64_t(v11) << 16) + (uint64_t(v12) << 24) + (uint64_t(v13) << 32) + (uint64_t(v14) << 40) + (uint64_t(v15) << 48) + (uint64_t(v16) << 56) }
-#else
-	#define MOSS_NEON_INT32x4(v1, v2, v3, v4) { v1, v2, v3, v4 }
-	#define MOSS_NEON_UINT32x4(v1, v2, v3, v4) { v1, v2, v3, v4 }
-	#define MOSS_NEON_INT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 }
-	#define MOSS_NEON_UINT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 }
-#endif
-
-// MSVC and GCC prior to version 12 don't define __builtin_shufflevector
-#if defined(MOSS_COMPILER_MSVC) || (defined(MOSS_COMPILER_GCC) && MOSS_COMPILER_GCC < 12)
-#else
-	// Shuffle a vector
-	#define MOSS_NEON_SHUFFLE_F32x4(vec1, vec2, index1, index2, index3, index4) __builtin_shufflevector(vec1, vec2, index1, index2, index3, index4)
-	#define MOSS_NEON_SHUFFLE_U32x4(vec1, vec2, index1, index2, index3, index4) __builtin_shufflevector(vec1, vec2, index1, index2, index3, index4)
-
-// Generic shuffle vector template
-template <unsigned I1, unsigned I2, unsigned I3, unsigned I4>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4(float32x4_t inV1, float32x4_t inV2) {
-	float32x4_t ret;
-	ret = vmovq_n_f32(vgetq_lane_f32(I1 >= 4? inV2 : inV1, I1 & 0b11));
-	ret = vsetq_lane_f32(vgetq_lane_f32(I2 >= 4? inV2 : inV1, I2 & 0b11), ret, 1);
-	ret = vsetq_lane_f32(vgetq_lane_f32(I3 >= 4? inV2 : inV1, I3 & 0b11), ret, 2);
-	ret = vsetq_lane_f32(vgetq_lane_f32(I4 >= 4? inV2 : inV1, I4 & 0b11), ret, 3);
-	return ret;
-}
-#endif // MOSS_COMPILER_MSVC || MOSS_COMPILER_GCC
-	// Specializations
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<0, 1, 2, 2>(float32x4_t inV1, float32x4_t inV2) { return vcombine_f32(vget_low_f32(inV1), vdup_lane_f32(vget_high_f32(inV1), 0)); }
-
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<0, 1, 3, 3>(float32x4_t inV1, float32x4_t inV2) { return vcombine_f32(vget_low_f32(inV1), vdup_lane_f32(vget_high_f32(inV1), 1)); }
-
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<0, 1, 2, 3>(float32x4_t inV1, float32x4_t inV2) { return inV1; }
-
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<1, 0, 3, 2>(float32x4_t inV1, float32x4_t inV2) { return vcombine_f32(vrev64_f32(vget_low_f32(inV1)), vrev64_f32(vget_high_f32(inV1))); }
-
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<2, 2, 1, 0>(float32x4_t inV1, float32x4_t inV2) { return vcombine_f32(vdup_lane_f32(vget_high_f32(inV1), 0), vrev64_f32(vget_low_f32(inV1))); }
-
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<2, 3, 0, 1>(float32x4_t inV1, float32x4_t inV2) { return vcombine_f32(vget_high_f32(inV1), vget_low_f32(inV1)); }
-
-// Used extensively by cross product
-template <>
-MOSS_INLINE float32x4_t NeonShuffleFloat32x4<1, 2, 0, 0>(float32x4_t inV1, float32x4_t inV2) {
-	static uint8x16_t table = MOSS_NEON_UINT8x16(0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x00, 0x01, 0x02, 0x03, 0x00, 0x01, 0x02, 0x03);
-	return vreinterpretq_f32_u8(vqtbl1q_u8(vreinterpretq_u8_f32(inV1), table));
-}
-
-// Shuffle a vector
-#define MOSS_NEON_SHUFFLE_F32x4(vec1, vec2, index1, index2, index3, index4) NeonShuffleFloat32x4<index1, index2, index3, index4>(vec1, vec2)
-#define MOSS_NEON_SHUFFLE_U32x4(vec1, vec2, index1, index2, index3, index4) vreinterpretq_u32_f32((NeonShuffleFloat32x4<index1, index2, index3, index4>(vreinterpretq_f32_u32(vec1), vreinterpretq_f32_u32(vec2))))
-#endif // MOSS_SIMD_NEON
-
-
-#ifdef MOSS_USE_RVV
-
-template <unsigned IndexX, unsigned IndexY, unsigned IndexZ, unsigned IndexW>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	vfloat32m2_t combined = __riscv_vlmul_ext_v_f32m1_f32m2(inV0);
-	combined = __riscv_vslideup_vx_f32m2(combined, __riscv_vlmul_ext_v_f32m1_f32m2(inV1), 4, 8);
-
-	const uint32 indices_raw[4] = { IndexX, IndexY, IndexZ, IndexW };
-	const vuint32m1_t v_indices_m1 = __riscv_vle32_v_u32m1(indices_raw, 4);
-	const vuint32m2_t v_indices_m2 = __riscv_vlmul_ext_v_u32m1_u32m2(v_indices_m1);
-
-	const vfloat32m2_t gathered_m2 = __riscv_vrgather_vv_f32m2(combined, v_indices_m2, 4);
-	return __riscv_vlmul_trunc_v_f32m2_f32m1(gathered_m2);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<0, 1, 2, 3>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	return inV0;
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<0, 1, 4, 5>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	vfloat32m1_t result = inV0;
-	return __riscv_vslideup_vx_f32m1(result, inV1, 2, 4);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<1, 0, 3, 2>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	// Avoids m2 extension overhead that the default implementation of RVVShuffleFloat32x4 has
-	const uint32 indices_raw[4] = { 1, 0, 3, 2 };
-	const vuint32m1_t indices = __riscv_vle32_v_u32m1(indices_raw, 4);
-	return __riscv_vrgather_vv_f32m1(inV0, indices, 4);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<2, 3, 0, 1>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	vfloat32m1_t upper = __riscv_vslidedown_vx_f32m1(inV0, 2, 4);
-	return __riscv_vslideup_vx_f32m1(upper, inV0, 2, 4);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<2, 3, 6, 7>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	return __riscv_vslidedown_vx_f32m1_tu(inV1, inV0, 2, 2);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<4, 5, 6, 7>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	return inV1;
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<0, 2, 4, 6>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	vfloat32m2_t combined = __riscv_vlmul_ext_v_f32m1_f32m2(inV0);
-	combined = __riscv_vslideup_vx_f32m2(combined, __riscv_vlmul_ext_v_f32m1_f32m2(inV1), 4, 8);
-
-	vuint64m2_t combined_u64 = __riscv_vreinterpret_v_u32m2_u64m2(__riscv_vreinterpret_v_f32m2_u32m2(combined));
-
-	// vnsrl extracts lower 32 bits from all 4 u64 elements -> [0, 2, 4, 6]
-	vuint32m1_t result = __riscv_vnsrl_wx_u32m1(combined_u64, 0, 4);
-
-	return __riscv_vreinterpret_v_u32m1_f32m1(result);
-}
-
-template <>
-MOSS_INLINE vfloat32m1_t RVVShuffleFloat32x4<1, 3, 5, 7>(vfloat32m1_t inV0, vfloat32m1_t inV1)
-{
-	vfloat32m2_t combined = __riscv_vlmul_ext_v_f32m1_f32m2(inV0);
-	combined = __riscv_vslideup_vx_f32m2(combined, __riscv_vlmul_ext_v_f32m1_f32m2(inV1), 4, 8);
-
-	vuint64m2_t combined_u64 = __riscv_vreinterpret_v_u32m2_u64m2(__riscv_vreinterpret_v_f32m2_u32m2(combined));
-
-	// vnsrl with shift=32 extracts upper 32 bits from all 4 u64 elements -> [1, 3, 5, 7]
-	vuint32m1_t result = __riscv_vnsrl_wx_u32m1(combined_u64, 32, 4);
-
-	return __riscv_vreinterpret_v_u32m1_f32m1(result);
-}
-
-/// Given inV = (a, b, c, d), calculates (a + b) + (c + d) when cross platform determinism is on, otherwise calculates a + b + c + d (order undefined)
-MOSS_INLINE vfloat32m1_t RVVSumElementsFloat32x4(vfloat32m1_t inV)
-{
-#ifdef MOSS_CROSS_PLATFORM_DETERMINISTIC
-	const vfloat32m1_t shift1 = __riscv_vslidedown_vx_f32m1(inV, 1, 4);
-	const vfloat32m1_t sum_pairs = __riscv_vfadd_vv_f32m1(inV, shift1, 4);
-	const vfloat32m1_t shift2 = __riscv_vslidedown_vx_f32m1(sum_pairs, 2, 4);
-	const vfloat32m1_t sum = __riscv_vfadd_vv_f32m1(sum_pairs, shift2, 4);
-#else
-	const vfloat32m1_t zeros = __riscv_vfmv_v_f_f32m1(0.0f, 4);
-	const vfloat32m1_t sum = __riscv_vfredusum_vs_f32m1_f32m1(inV, zeros, 4);
-#endif
-	return sum;
-}
-
-#endif // MOSS_USE_RVV
-
 
 #ifndef MOSS_DISABLE_CUSTOM_ALLOCATOR
-
 // User defined allocation / free functions (MUST be extern in the header, in global namespace)
 MOSS_API extern AllocateFunction Allocate;
 MOSS_API extern ReallocateFunction Reallocate;
@@ -1887,214 +1832,31 @@ MOSS_INLINE void Moss_FreeBumpAlloc(Moss_BumpAlloc* alloc) {
 }
 
 
-#if !defined(_WIN32)
+#if !defined(MOSS_PLATFORM_WINDOWS)
     #include <sys/stat.h>
 #endif
 
-MOSS_INLINE int64_t Moss_GetFileTimeStamp(const char* filepath) {
-    if (!filepath) return -1;
-    struct stat fileStat = {};
-    if (stat(filepath, &fileStat) != 0) { return -1; }
-    return static_cast<int64_t>(fileStat.st_mtime);
-}
+MOSS_INLINE int64_t Moss_GetFileTimeStamp(const char* filepath);
 
-MOSS_INLINE bool Moss_FileExists(const char* filepath) {
-    if (!filepath) return false;
-    FILE* file = fopen(filepath, "rb");
-    if (!file) return false;
-    fclose(file);
-    return true;
-}
+MOSS_INLINE bool Moss_FileExists(const char* filepath);
 
-MOSS_INLINE int64_t Moss_GetFileSize(const char* filepath) {
-    if (!filepath) return -1;
-    FILE* file = fopen(filepath, "rb");
-    if (!file) return -1;
-
-    if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return -1; }
-
-    long size = ftell(file);
-    fclose(file);
-    return (size < 0) ? -1 : static_cast<int64_t>(size);
-}
+MOSS_INLINE int64_t Moss_GetFileSize(const char* filepath);
 
 // Reads file into a caller-supplied buffer of size >= fileSize + 1
-MOSS_INLINE char* Moss_FileReadBinary(const char* filepath, size_t* outFileSize, char* buffer, size_t capacity) {
-    if (outFileSize)
-        *outFileSize = 0;
-
-    if (!filepath || !buffer)
-        return nullptr;
-
-    FILE* file = fopen(filepath, "rb");
-
-    if (!file)
-        return nullptr;
-
-    if (fseek(file, 0, SEEK_END) != 0) { fclose(file); return nullptr; }
-
-    long rawSize = ftell(file);
-
-    if (rawSize < 0) { fclose(file); return nullptr; }
-
-    if (fseek(file, 0, SEEK_SET) != 0) { fclose(file); return nullptr; }
-
-    const size_t size = static_cast<size_t>(rawSize);
-
-    if (size > capacity) {
-        fclose(file);
-        return nullptr;
-    }
-
-    const size_t bytesRead = fread(buffer, 1, size, file);
-
-    const bool readSucceeded = bytesRead == size;
-    const bool closeSucceeded = fclose(file) == 0;
-
-    if (!readSucceeded || !closeSucceeded)
-        return nullptr;
-
-    if (outFileSize)
-        *outFileSize = bytesRead;
-
-    return buffer;
-}
-MOSS_INLINE char* Moss_FileReadBinary(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc) {
-    if (outFileSize)
-        *outFileSize = 0;
-
-    if (!filepath || !alloc || !alloc->buffer)
-        return nullptr;
-
-    const int64_t fileSize = Moss_GetFileSize(filepath);
-
-    if (fileSize < 0 || static_cast<uint64_t>(fileSize) > SIZE_MAX)
-        return nullptr;
-
-    const size_t allocationSize = fileSize > 0 ? static_cast<size_t>(fileSize) : 1;
-
-    const size_t previousOffset = alloc->offset;
-
-    char* buffer = Moss_AllocateBumpAlloc(alloc, allocationSize, alignof(char));
-
-    if (!buffer)
-        return nullptr;
-
-    char* result = Moss_FileReadBinary(filepath, outFileSize, buffer, allocationSize);
-
-    if (!result)
-        alloc->offset = previousOffset;
-
-    return result;
-}
+MOSS_INLINE char* Moss_FileReadBinary(const char* filepath, size_t* outFileSize, char* buffer, size_t capacity);
+MOSS_INLINE char* Moss_FileReadBinary(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc);
 
 
-MOSS_INLINE char* Moss_FileReadText(const char* filepath, size_t* outFileSize, char* buffer, size_t capacity) {
-    if (outFileSize)
-        *outFileSize = 0;
-
-    if (!filepath || !buffer || capacity == 0)
-        return nullptr;
-
-    size_t bytesRead = 0;
-
-    if (!Moss_FileReadBinary(filepath, &bytesRead, buffer, capacity - 1)) { return nullptr; }
-
-    buffer[bytesRead] = '\0';
-
-    if (outFileSize)
-        *outFileSize = bytesRead;
-
-    return buffer;
-}
+MOSS_INLINE char* Moss_FileReadText(const char* filepath, size_t* outFileSize, char* buffer, size_t capacity);
 
 // Overload using Moss_BumpAlloc
-MOSS_INLINE char* Moss_FileRead(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc) {
-    if (outFileSize)
-        *outFileSize = 0;
+MOSS_INLINE char* Moss_FileRead(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc);
 
-    if (!filepath || !alloc || !alloc->buffer)
-        return nullptr;
+MOSS_INLINE char* Moss_FileReadText(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc);
 
-	const int64_t fileSize = Moss_GetFileSize(filepath);
+MOSS_INLINE bool Moss_FileWrite(const char* filepath, const void* buffer, size_t size);
 
-	if (fileSize < 0 || static_cast<uint64_t>(fileSize) >= SIZE_MAX)
-        return nullptr;
-
-    const size_t capacity = static_cast<size_t>(fileSize) + 1;
-    const size_t previousOffset = alloc->offset;
-
-    char* buffer = Moss_AllocateBumpAlloc(alloc, capacity, alignof(char));
-
-    if (!buffer)
-        return nullptr;
-
-    char* result = Moss_FileReadText(filepath, outFileSize, buffer, capacity);
-
-    if (!result)
-        alloc->offset = previousOffset;
-
-    return result;
-}
-
-MOSS_INLINE char* Moss_FileReadText(const char* filepath, size_t* outFileSize, Moss_BumpAlloc* alloc) {
-    if (outFileSize) { *outFileSize = 0; }
-
-    if (!filepath || !alloc) { return nullptr; }
-
-    const int64_t fileSize = Moss_GetFileSize(filepath);
-
-    if (fileSize < 0 || static_cast<uint64_t>(fileSize) >= SIZE_MAX) { return nullptr; }
-
-    const size_t capacity = static_cast<size_t>(fileSize) + 1;
-    const size_t previousOffset = alloc->offset;
-
-    char* buffer = static_cast<char*>(Moss_AllocateBumpAlloc(alloc, capacity, 16));
-
-    if (!buffer)
-        return nullptr;
-
-    char* result = Moss_FileReadText(filepath, outFileSize, buffer, capacity);
-
-    if (!result) { alloc->offset = previousOffset; }
-
-    return result;
-}
-
-MOSS_INLINE bool Moss_FileWrite(const char* filepath, const void* buffer, size_t size) {
-    if (!filepath || (!buffer && size > 0)) return false;
-
-    FILE* file = fopen(filepath, "wb");
-
-    if (!file)
-        return false;
-
-    const size_t written = fwrite(buffer, 1, size, file);
-
-    const bool writeSucceeded = written == size;
-    const bool closeSucceeded = fclose(file) == 0;
-
-    return writeSucceeded && closeSucceeded;
-}
-
-MOSS_INLINE bool Moss_CopyFile(const char* srcPath, const char* dstPath, Moss_BumpAlloc* alloc) {
-	if (!srcPath || !dstPath || !alloc || !alloc->buffer)
-        return false;
-
-    const size_t previousOffset = alloc->offset;
-    size_t fileSize = 0;
-    char* data = Moss_FileReadBinary(srcPath, &fileSize, alloc);
-
-    if (!data)
-        return false;
-
-    const bool success = Moss_FileWrite(dstPath, data, fileSize);
-
-    // Release temporary allocation.
-    alloc->offset = previousOffset;
-
-    return success;
-}
+MOSS_INLINE bool Moss_CopyFile(const char* srcPath, const char* dstPath, Moss_BumpAlloc* alloc);
 
 
 // Find the roots of \f$inA \: x^2 + inB \: x + inC = 0\f$.
@@ -2239,100 +2001,6 @@ typedef void (*MOSS_FunctionPointer)(void);
 typedef int  (MOSS_CALL *MOSS_CompareCallback)(const void* a, const void* b);
 typedef int  (MOSS_CALL *MOSS_CompareCallback_r)(void* userdata, const void* a, const void* b);
 
-
-#if defined(__AVX2__)
-    #include <immintrin.h>
-    typedef __m128  Moss_Simd128f;
-    typedef __m128d Moss_Simd128d;
-    typedef __m128i Moss_Simd128i;
-    typedef __m256  Moss_Simd256f;
-    typedef __m256d Moss_Simd256d;
-    typedef __m256i Moss_Simd256i;
-#elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
-    #include <emmintrin.h>
-    typedef __m128  Moss_Simd128f;
-    typedef __m128d Moss_Simd128d;
-    typedef __m128i Moss_Simd128i;
-    typedef struct { __m128 lo, hi; }  Moss_Simd256f;
-    typedef struct { __m128d lo, hi; } Moss_Simd256d;
-    typedef struct { __m128i lo, hi; } Moss_Simd256i;
-#elif defined(__e2k__)
-    /* Elbrus (MCST LCC) translates x86 SSE/AVX intrinsics natively via x86intrin.h */
-    #include <e2kintrin.h>
-    #include <x86intrin.h>
-    typedef __m128  Moss_Simd128f;
-    typedef __m128d Moss_Simd128d;
-    typedef __m128i Moss_Simd128i;
-    #if defined(__AVX2__) || defined(__AVX__)
-        typedef __m256  Moss_Simd256f;
-        typedef __m256d Moss_Simd256d;
-        typedef __m256i Moss_Simd256i;
-    #else
-        typedef struct { __m128 lo, hi; }  Moss_Simd256f;
-        typedef struct { __m128d lo, hi; } Moss_Simd256d;
-        typedef struct { __m128i lo, hi; } Moss_Simd256i;
-    #endif
-#elif defined(__ARM_NEON)
-    #include <arm_neon.h>
-    typedef float32x4_t Moss_Simd128f;
-    typedef float64x2_t Moss_Simd128d;
-    typedef int32x4_t   Moss_Simd128i;
-    typedef struct { float32x4_t lo, hi; } Moss_Simd256f;
-    typedef struct { float64x2_t lo, hi; } Moss_Simd256d;
-    typedef struct { int32x4_t lo, hi; }   Moss_Simd256i;
-#elif defined(__loongarch_asx)
-    /* LoongArch 256-bit LASX (also implies 128-bit LSX) */
-    #include <lsxintrin.h>
-    #include <lasxintrin.h>
-    typedef __m128  Moss_Simd128f;
-    typedef __m128d Moss_Simd128d;
-    typedef __m128i Moss_Simd128i;
-    typedef __m256  Moss_Simd256f;
-    typedef __m256d Moss_Simd256d;
-    typedef __m256i Moss_Simd256i;
-#elif defined(__loongarch_sx)
-    /* LoongArch 128-bit LSX */
-    #include <lsxintrin.h>
-    typedef __m128  Moss_Simd128f;
-    typedef __m128d Moss_Simd128d;
-    typedef __m128i Moss_Simd128i;
-    typedef struct { __m128 lo, hi; }  Moss_Simd256f;
-    typedef struct { __m128d lo, hi; } Moss_Simd256d;
-    typedef struct { __m128i lo, hi; } Moss_Simd256i;
-#elif defined(__powerpc__) && (defined(__VSX__) || defined(__ALTIVEC__))
-    #include <altivec.h>
-    /* Prevent <altivec.h> macros from breaking C++ std::vector or standard bool */
-    #undef vector
-    #undef pixel
-    #undef bool
-    typedef __vector float Moss_Simd128f;
-    typedef __vector int   Moss_Simd128i;
-    #if defined(__VSX__)
-        typedef __vector double Moss_Simd128d;
-    #else
-        /* Classic AltiVec lacks native 64-bit double vectors */
-        typedef struct { double v[2]; } Moss_Simd128d;
-    #endif
-    typedef struct { Moss_Simd128f lo, hi; } Moss_Simd256f;
-    typedef struct { Moss_Simd128d lo, hi; } Moss_Simd256d;
-    typedef struct { Moss_Simd128i lo, hi; } Moss_Simd256i;
-#elif defined(__riscv) && defined(__riscv_v_intrinsic) && (__riscv_v_intrinsic >= 1000000)
-    #include <riscv_vector.h>
-    typedef vfloat32m1_t Moss_Simd128f;
-    typedef vfloat64m1_t Moss_Simd128d;
-    typedef vint32m1_t   Moss_Simd128i;
-    typedef vfloat32m2_t Moss_Simd256f;
-    typedef vfloat64m2_t Moss_Simd256d;
-    typedef vint32m2_t   Moss_Simd256i;
-#else
-    typedef struct { float v[4]; }    Moss_Simd128f;
-    typedef struct { double v[2]; }   Moss_Simd128d;
-    typedef struct { int32_t v[4]; }  Moss_Simd128i;
-    typedef struct { float v[8]; }    Moss_Simd256f;
-    typedef struct { double v[4]; }   Moss_Simd256d;
-    typedef struct { int32_t v[8]; }  Moss_Simd256i;
-#endif
-
 // ============================================================================
 // Memory Load & Store Operations (Explicit Memory Boundaries)
 // ============================================================================
@@ -2427,46 +2095,81 @@ MOSS_INLINE Moss_Simd256f Moss_Simd256_f_Add(Moss_Simd256f a, Moss_Simd256f b);
 MOSS_INLINE Moss_Simd256d Moss_Simd256_d_Add(Moss_Simd256d a, Moss_Simd256d b);
 
 
+template <unsigned I0, unsigned I1, unsigned I2, unsigned I3>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle(Moss_Simd128f inV1, Moss_Simd128f inV2);
 
+template <unsigned I0, unsigned I1, unsigned I2, unsigned I3>
+MOSS_INLINE Moss_Simd128i Moss_Simd_i_Shuffle(Moss_Simd128i a, Moss_Simd128i b);
 
-typedef enum Moss_RandomStatus {
-    MOSS_RANDOM_STATUS_OK = 0,
-    MOSS_RANDOM_STATUS_INVALID_ARGUMENT = 1,
-    MOSS_RANDOM_STATUS_OUT_OF_MEMORY = 2,
-    MOSS_RANDOM_STATUS_SYSTEM_FAILURE = 3,
-    MOSS_RANDOM_STATUS_UNSUPPORTED = 4,
-    MOSS_RANDOM_STATUS_INVALID_STATE = 5
-} Moss_RandomStatus;
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Blend(Moss_Simd128f a, Moss_Simd128f b, Moss_Simd128f mask);
 
-typedef enum Moss_RandomAlgorithm {
-    MOSS_RANDOM_ALGORITHM_INVALID = -1,
-    MOSS_RANDOM_ALGORITHM_PCG32 = 0,
-    MOSS_RANDOM_ALGORITHM_XOSHIRO256SS = 1,
-    MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 = 2,
-    MOSS_RANDOM_ALGORITHM_SPLITMIX64 = 3
-} Moss_RandomAlgorithm;
+#ifdef MOSS_SIMD_NEON
+// Constructing NEON values
+#ifdef MOSS_COMPILER_MSVC
+	#define MOSS_NEON_INT32x4(v1, v2, v3, v4) { int64_t(v1) + (int64_t(v2) << 32), int64_t(v3) + (int64_t(v4) << 32) }
+	#define MOSS_NEON_UINT32x4(v1, v2, v3, v4) { uint64_t(v1) + (uint64_t(v2) << 32), uint64_t(v3) + (uint64_t(v4) << 32) }
+	#define MOSS_NEON_INT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { int64_t(v1) + (int64_t(v2) << 8) + (int64_t(v3) << 16) + (int64_t(v4) << 24) + (int64_t(v5) << 32) + (int64_t(v6) << 40) + (int64_t(v7) << 48) + (int64_t(v8) << 56), int64_t(v9) + (int64_t(v10) << 8) + (int64_t(v11) << 16) + (int64_t(v12) << 24) + (int64_t(v13) << 32) + (int64_t(v14) << 40) + (int64_t(v15) << 48) + (int64_t(v16) << 56) }
+	#define MOSS_NEON_UINT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { uint64_t(v1) + (uint64_t(v2) << 8) + (uint64_t(v3) << 16) + (uint64_t(v4) << 24) + (uint64_t(v5) << 32) + (uint64_t(v6) << 40) + (uint64_t(v7) << 48) + (uint64_t(v8) << 56), uint64_t(v9) + (uint64_t(v10) << 8) + (uint64_t(v11) << 16) + (uint64_t(v12) << 24) + (uint64_t(v13) << 32) + (uint64_t(v14) << 40) + (uint64_t(v15) << 48) + (uint64_t(v16) << 56) }
+#else
+	#define MOSS_NEON_INT32x4(v1, v2, v3, v4) { v1, v2, v3, v4 }
+	#define MOSS_NEON_UINT32x4(v1, v2, v3, v4) { v1, v2, v3, v4 }
+	#define MOSS_NEON_INT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 }
+	#define MOSS_NEON_UINT8x16(v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16) { v1, v2, v3, v4, v5, v6, v7, v8, v9, v10, v11, v12, v13, v14, v15, v16 }
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 1, 2, 2>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 1, 3, 3>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 1, 2, 3>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<1, 0, 3, 2>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<2, 2, 1, 0>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<2, 3, 0, 1>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<1, 2, 0, 0>(Moss_Simd128f inV1, Moss_Simd128f inV2);
 
-typedef struct Moss_RandomGenerator Moss_RandomGenerator;
+// MSVC and GCC prior to version 12 don't define __builtin_shufflevector
+#if defined(MOSS_COMPILER_MSVC) || (defined(MOSS_COMPILER_GCC) && MOSS_COMPILER_GCC < 12)
+#else
+	// Shuffle a vector
+	#define MOSS_NEON_SHUFFLE_F32x4(vec1, vec2, index1, index2, index3, index4) __builtin_shufflevector(vec1, vec2, index1, index2, index3, index4)
+	#define MOSS_NEON_SHUFFLE_U32x4(vec1, vec2, index1, index2, index3, index4) __builtin_shufflevector(vec1, vec2, index1, index2, index3, index4)
+#endif // MOSS_COMPILER_MSVC || MOSS_COMPILER_GCC
 
-#define MOSS_RANDOM_STATE_VERSION 1u
-#define MOSS_RANDOM_STATE_WORD_COUNT 8u
+// Shuffle a vector
+#define MOSS_NEON_SHUFFLE_F32x4(vec1, vec2, index1, index2, index3, index4) Moss_Simd_f_Shuffle<index1, index2, index3, index4>(vec1, vec2)
+#define MOSS_NEON_SHUFFLE_U32x4(vec1, vec2, index1, index2, index3, index4) vreinterpretq_u32_f32((Moss_Simd_f_Shuffle<index1, index2, index3, index4>(vreinterpretq_f32_u32(vec1), vreinterpretq_f32_u32(vec2))))
 
-typedef struct Moss_RandomState {
-    uint32_t version;
-    uint32_t algorithm;
-    uint64_t words[MOSS_RANDOM_STATE_WORD_COUNT];
-    uint32_t auxiliary[4];
-    uint32_t has_normal_spare;
-    double normal_spare;
-} Moss_RandomState;
+#endif // MOSS_COMPILER_MSVC
+#endif // MOSS_SIMD_NEON
+#ifdef MOSS_USE_RVV
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 1, 2, 3>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+template <>
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 1, 4, 5>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<1, 0, 3, 2>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<2, 3, 0, 1>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<2, 3, 6, 7>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<4, 5, 6, 7>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<0, 2, 4, 6>(Moss_Simd128f inV1, Moss_Simd128f inV2);
+MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle<1, 3, 5, 7>(Moss_Simd128f inV1, Moss_Simd128f inV2);
 
-/* Optional physical/hardware TRNG integration supplied by the application. */
-typedef Moss_RandomStatus (*Moss_RandomTrueProviderFn)(void* user_data, void* destination, size_t size);
-
-typedef struct Moss_RandomTrueProvider {
-    Moss_RandomTrueProviderFn fill_bytes;
-    void* user_data;
-} Moss_RandomTrueProvider;
+/// Given inV = (a, b, c, d), calculates (a + b) + (c + d) when cross platform determinism is on, otherwise calculates a + b + c + d (order undefined)
+MOSS_INLINE vfloat32m1_t RVVSumElementsFloat32x4(vfloat32m1_t inV) {
+#ifdef MOSS_CROSS_PLATFORM_DETERMINISTIC
+	const vfloat32m1_t shift1 = __riscv_vslidedown_vx_f32m1(inV, 1, 4);
+	const vfloat32m1_t sum_pairs = __riscv_vfadd_vv_f32m1(inV, shift1, 4);
+	const vfloat32m1_t shift2 = __riscv_vslidedown_vx_f32m1(sum_pairs, 2, 4);
+	const vfloat32m1_t sum = __riscv_vfadd_vv_f32m1(sum_pairs, shift2, 4);
+#else
+	const vfloat32m1_t zeros = __riscv_vfmv_v_f_f32m1(0.0f, 4);
+	const vfloat32m1_t sum = __riscv_vfredusum_vs_f32m1_f32m1(inV, zeros, 4);
+#endif // MOSS_CROSS_PLATFORM_DETERMINISTIC
+	return sum;
+}
+#endif //MOSS_USE_RVV
 
 /* -------------------------------------------------------------------------- */
 /* Entropy, true-random providers, and cryptographically secure random bytes.  */
@@ -2535,5 +2238,4 @@ MOSS_API Moss_RandomStatus Moss_RandomChooseIndex(Moss_RandomGenerator* generato
 MOSS_API Moss_RandomStatus Moss_RandomShuffle(Moss_RandomGenerator* generator, void* elements, size_t count, size_t element_size);
 
 MOSS_SUPPRESS_WARNINGS_END
-
 #endif // MOSS_STDINC_H

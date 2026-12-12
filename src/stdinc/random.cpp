@@ -1,4 +1,4 @@
-#include <Moss/Random/Moss_Random.h>
+#include <Moss/Moss_stdinc.h>
 
 #include <cmath>
 #include <cstring>
