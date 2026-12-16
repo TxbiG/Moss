@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
 project(MossFramework VERSION 0.0.1 LANGUAGES CXX)
 
+option(ENABLE_ASAN_UBSAN "Enable Address and Undefined Behavior Sanitizers" OFF)
+option(ENABLE_TSAN "Enable Thread Sanitizer" OFF)
+
 # When turning this option on, the library will be compiled using doubles for positions. This allows for much bigger worlds.
 option(DOUBLE_PRECISION "Use double precision math" OFF)
 
@@ -348,6 +351,14 @@ function(SET_INTERPROCEDURAL_OPTIMIZATION)
 	endif()
 endfunction()
 
+
+if(ENABLE_ASAN_UBSAN)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=address,undefined)
+elseif(ENABLE_TSAN)
+    add_compile_options(-fsanitize=thread -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=thread)
+endif()
 
 # WebAssembly / Emscripten
 if(MOSS_BUILD_WEBASSEMBLY)
