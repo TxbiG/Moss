@@ -1,282 +1,330 @@
-// Moss_XR.cpp
+#include "xr_intern.h"
 
-#include "XR/xr_intern.h"
-
-
-#include <vector>
+#include <algorithm>
 #include <cstring>
+#include <new>
+#include <string>
+#include <vector>
 
-struct XrActionSuggestedBinding {
-    XrAction action;
-    XrPath binding;
-};
+namespace {
 
-
-void Moss_XR_AutoBindActions(MossXR_ActionSet* set, const char* interactionProfile) {
-    std::vector<XrActionSuggestedBinding> bindings;
-
-    auto bind = [&](const char* actionName, const char* pathStr) {
-        XrPath path;
-        xrStringToPath(g_XR.context->instance, pathStr, &path);
-        bindings.push_back({set->actions[actionName]->xrAction, path});
-    };
-
-    bind("select_left",  "/user/hand/left/input/select/click");
-    bind("select_right", "/user/hand/right/input/select/click");
-
-    XrPath profilePath;
-    xrStringToPath(g_XR.context->instance, interactionProfile, &profilePath);
-
-    XrInteractionProfileSuggestedBinding suggested{ XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING };
-    suggested.interactionProfile = profilePath;
-    suggested.countSuggestedBindings = (uint32_t)bindings.size();
-    suggested.suggestedBindings = bindings.data();
-
-    XR_CHECK(xrSuggestInteractionProfileBindings(g_XR.context->instance, &suggested));
-}
-
-// =======================================================
-// Actions
-// =======================================================
-bool Moss_XR_GetActionBoolean(MossXR_Action* action, XrPath subaction) {
-    XrActionStateGetInfo info{XR_TYPE_ACTION_STATE_GET_INFO};
-    info.action = action->xrAction;
-    info.subactionPath = subaction;
-
-    XrActionStateBoolean state{XR_TYPE_ACTION_STATE_BOOLEAN};
-    xrGetActionStateBoolean(g_XR.session->session, &info, &state);
-
-    return state.isActive && state.currentState;
-}
-
-float Moss_XR_GetActionFloat(MossXR_Action* action) {
-    if (!action)
-        return 0.0f;
-
-    XrActionStateGetInfo getInfo{ XR_TYPE_ACTION_STATE_GET_INFO };
-    getInfo.action = action->xrAction;
-
-    XrActionStateFloat state{ XR_TYPE_ACTION_STATE_FLOAT };
-
-    if (xrGetActionStateFloat(g_XR->session, &getInfo, &state) != XR_SUCCESS)
-        return 0.0f;
-
-    return state.isActive ? state.currentState : 0.0f;
-}
-
-
-bool Moss_XR_GetActionPose(
-    MossXR_Action* action,
-    MossXR_Pose* outPose)
-{
-    if (!action || !outPose)
+bool CopyOpenXRName(char* destination, size_t destinationSize, const char* source) {
+    if (!destination || destinationSize == 0 || !source || source[0] == '\0') {
         return false;
+    }
 
-    XrActionStateGetInfo getInfo{ XR_TYPE_ACTION_STATE_GET_INFO };
-    getInfo.action = action->xrAction;
-
-    XrActionStatePose state{ XR_TYPE_ACTION_STATE_POSE };
-
-    if (xrGetActionStatePose(
-            g_XR->session,
-            &getInfo,
-            &state) != XR_SUCCESS)
+    const size_t length = std::strlen(source);
+    if (length >= destinationSize) {
         return false;
+    }
 
-    if (!state.isActive || action->space == XR_NULL_HANDLE)
-        return false;
-
-    XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
-
-    if (xrLocateSpace(
-            action->space,
-            g_XR->appSpace,
-            g_XR->frameState.predictedDisplayTime,
-            &loc) != XR_SUCCESS)
-        return false;
-
-    if (!(loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT))
-        return false;
-
-    outPose->position[0] = loc.pose.position.x;
-    outPose->position[1] = loc.pose.position.y;
-    outPose->position[2] = loc.pose.position.z;
-
-    outPose->orientation[0] = loc.pose.orientation.x;
-    outPose->orientation[1] = loc.pose.orientation.y;
-    outPose->orientation[2] = loc.pose.orientation.z;
-    outPose->orientation[3] = loc.pose.orientation.w;
-
+    std::memcpy(destination, source, length + 1);
     return true;
 }
 
-MossXR_Action* Moss_XR_CreateAction(MossXR_ActionSet* set, const char* name, MossXR_ActionType type) {
-    MossXR_Action* a = new MossXR_Action();
-    a->type = type;
-
-    XrPath subactionPaths[2];
-    uint32_t subactionCount = 0;
-
-    if (perHand) {
-        xrStringToPath(g_XR.context->instance,
-            "/user/hand/left", &subactionPaths[0]);
-        xrStringToPath(g_XR.context->instance,
-            "/user/hand/right", &subactionPaths[1]);
-        subactionCount = 2;
+XrActionType ToXrActionType(MossXR_ActionType type) {
+    switch (type) {
+        case MossXR_ActionType::Boolean: return XR_ACTION_TYPE_BOOLEAN_INPUT;
+        case MossXR_ActionType::Float: return XR_ACTION_TYPE_FLOAT_INPUT;
+        case MossXR_ActionType::Vec2: return XR_ACTION_TYPE_VECTOR2F_INPUT;
+        case MossXR_ActionType::Pose: return XR_ACTION_TYPE_POSE_INPUT;
+        case MossXR_ActionType::Haptic: return XR_ACTION_TYPE_VIBRATION_OUTPUT;
+        default: return XR_ACTION_TYPE_MAX_ENUM;
     }
-
-    XrActionCreateInfo ci{XR_TYPE_ACTION_CREATE_INFO};
-    strcpy(ci.actionName, name);
-    strcpy(ci.localizedActionName, name);
-    ci.actionType = ToXrActionType(type);
-    ci.countSubactionPaths = subactionCount;
-    ci.subactionPaths = subactionPaths;
-
-    XR_CHECK(xrCreateAction(set->xrSet, &ci, &a->xrAction));
-
-    set->actions[name] = a;
-    return a;
 }
 
+} // namespace
 
-MossXR_ActionSet* Moss_XR_CreateActionSet(const char* name)
-{
-    MossXR_ActionSet* set = new MossXR_ActionSet();
+MossXR_ActionSet* Moss_XR_CreateActionSet(const char* name) {
+    if (!g_XR.context || !name ||
+        (g_XR.session && g_XR.session->actionSetsAttached)) {
+        return nullptr;
+    }
 
-    XrActionSetCreateInfo info{XR_TYPE_ACTION_SET_CREATE_INFO};
-    strcpy(info.actionSetName, name);
-    strcpy(info.localizedActionSetName, name);
-    info.priority = 0;
+    MossXR_ActionSet* set = new (std::nothrow) MossXR_ActionSet();
+    if (!set) {
+        return nullptr;
+    }
 
-    XR_CHECK(xrCreateActionSet(g_XR.context->instance, &info, &set->xrSet));
+    XrActionSetCreateInfo createInfo{XR_TYPE_ACTION_SET_CREATE_INFO};
+    if (!CopyOpenXRName(createInfo.actionSetName,
+                        sizeof(createInfo.actionSetName), name) ||
+        !CopyOpenXRName(createInfo.localizedActionSetName,
+                        sizeof(createInfo.localizedActionSetName), name)) {
+        delete set;
+        return nullptr;
+    }
+    createInfo.priority = 0;
+
+    if (XR_FAILED(xrCreateActionSet(
+            g_XR.context->instance, &createInfo, &set->actionSet))) {
+        delete set;
+        return nullptr;
+    }
 
     g_XR.actionSets.push_back(set);
     return set;
 }
 
-void Moss_XR_DestroyActionSet(MossXR_ActionSet* set)
-{
-    if (!set) return;
-    xrDestroyActionSet(set->xrSet);
-    free(set);
+void Moss_XR_DestroyActionSet(MossXR_ActionSet* set) {
+    if (!set) {
+        return;
+    }
+    // OpenXR action sets attached to a live session must outlive that session.
+    if (g_XR.session && g_XR.session->actionSetsAttached) {
+        return;
+    }
+
+    for (auto& entry : set->actions) {
+        MossXR_Action* action = entry.second;
+        if (!action) {
+            continue;
+        }
+        if (action->poseSpace != XR_NULL_HANDLE && g_XR.session) {
+            xrDestroySpace(action->poseSpace);
+            action->poseSpace = XR_NULL_HANDLE;
+        }
+        if (action->action != XR_NULL_HANDLE) {
+            xrDestroyAction(action->action);
+        }
+        delete action;
+    }
+    set->actions.clear();
+
+    if (set->actionSet != XR_NULL_HANDLE) {
+        xrDestroyActionSet(set->actionSet);
+    }
+
+    auto& actionSets = g_XR.actionSets;
+    actionSets.erase(
+        std::remove(actionSets.begin(), actionSets.end(), set),
+        actionSets.end());
+    delete set;
 }
 
-void Moss_XR_DestroyAction(MossXR_Action* action)
-{
-    if (!action) return;
-    xrDestroyAction(action->xrAction);
-    free(action);
+MossXR_Action* Moss_XR_CreateAction(
+    MossXR_ActionSet* set,
+    const char* name,
+    MossXR_ActionType type) {
+    if (!g_XR.context || !set || !name ||
+        (g_XR.session && g_XR.session->actionSetsAttached) ||
+        set->actionSet == XR_NULL_HANDLE ||
+        set->actions.find(name) != set->actions.end()) {
+        return nullptr;
+    }
+
+    const XrActionType xrType = ToXrActionType(type);
+    if (xrType == XR_ACTION_TYPE_MAX_ENUM) {
+        return nullptr;
+    }
+
+    MossXR_Action* action = new (std::nothrow) MossXR_Action();
+    if (!action) {
+        return nullptr;
+    }
+    action->type = type;
+
+    XrActionCreateInfo createInfo{XR_TYPE_ACTION_CREATE_INFO};
+    if (!CopyOpenXRName(createInfo.actionName,
+                        sizeof(createInfo.actionName), name) ||
+        !CopyOpenXRName(createInfo.localizedActionName,
+                        sizeof(createInfo.localizedActionName), name)) {
+        delete action;
+        return nullptr;
+    }
+    createInfo.actionType = xrType;
+
+    XrResult result = xrCreateAction(
+        set->actionSet, &createInfo, &action->action);
+    if (XR_FAILED(result)) {
+        delete action;
+        return nullptr;
+    }
+
+    if (type == MossXR_ActionType::Pose && g_XR.session) {
+        XrActionSpaceCreateInfo spaceInfo{XR_TYPE_ACTION_SPACE_CREATE_INFO};
+        spaceInfo.action = action->action;
+        spaceInfo.poseInActionSpace.orientation.w = 1.0f;
+        result = xrCreateActionSpace(
+            g_XR.session->session, &spaceInfo, &action->poseSpace);
+        if (XR_FAILED(result)) {
+            action->poseSpace = XR_NULL_HANDLE;
+        }
+    }
+
+    set->actions.emplace(name, action);
+    return action;
 }
 
-void Moss_XR_AttachActionSet(MossXR_Session* session, MossXR_ActionSet* set)
-{
-    XrSessionActionSetsAttachInfo attachInfo{ XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO };
-    attachInfo.countActionSets = 1;
-    attachInfo.actionSets = &set->xrSet;
-    xrAttachSessionActionSets(session->xrSession, &attachInfo);
+void Moss_XR_DestroyAction(MossXR_Action* action) {
+    if (!action) {
+        return;
+    }
+    if (g_XR.session && g_XR.session->actionSetsAttached) {
+        return;
+    }
+
+    for (MossXR_ActionSet* set : g_XR.actionSets) {
+        if (!set) {
+            continue;
+        }
+        for (auto iterator = set->actions.begin(); iterator != set->actions.end(); ++iterator) {
+            if (iterator->second == action) {
+                set->actions.erase(iterator);
+                break;
+            }
+        }
+    }
+
+    if (action->poseSpace != XR_NULL_HANDLE && g_XR.session) {
+        xrDestroySpace(action->poseSpace);
+        action->poseSpace = XR_NULL_HANDLE;
+    }
+    if (action->action != XR_NULL_HANDLE) {
+        xrDestroyAction(action->action);
+    }
+    delete action;
 }
 
-void Moss_XR_SyncActions(MossXR_Session* session)
-{
-    XrActiveActionSet active{};
-    active.actionSet = session->actionSet->xrSet;
+void Moss_XR_AttachActionSet(MossXR_Session* session, MossXR_ActionSet* set) {
+    if (!session || !set || session->session == XR_NULL_HANDLE ||
+        session->actionSetsAttached || set->actionSet == XR_NULL_HANDLE) {
+        return;
+    }
 
-    XrActionsSyncInfo syncInfo{ XR_TYPE_ACTIONS_SYNC_INFO };
-    syncInfo.countActiveActionSets = 1;
-    syncInfo.activeActionSets = &active;
+    // OpenXR attaches action sets in a single call per session. Attach all
+    // action sets that Moss has created so far, rather than attaching one at a
+    // time and violating that lifecycle rule.
+    std::vector<XrActionSet> handles;
+    handles.reserve(g_XR.actionSets.size());
+    for (MossXR_ActionSet* actionSet : g_XR.actionSets) {
+        if (actionSet && actionSet->actionSet != XR_NULL_HANDLE) {
+            handles.push_back(actionSet->actionSet);
+            session->attachedActionSets.push_back(actionSet);
+        }
+    }
 
-    xrSyncActions(session->xrSession, &syncInfo);
+    if (handles.empty()) {
+        return;
+    }
+
+    XrSessionActionSetsAttachInfo attachInfo{
+        XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO};
+    attachInfo.countActionSets = static_cast<uint32_t>(handles.size());
+    attachInfo.actionSets = handles.data();
+
+    if (XR_SUCCEEDED(xrAttachSessionActionSets(session->session, &attachInfo))) {
+        session->actionSetsAttached = true;
+    } else {
+        session->attachedActionSets.clear();
+    }
 }
 
-MossXR_Anchor* Moss_XR_CreateAnchor(const MossXR_Pose* pose) {
-    MossXR_Anchor* anchor = (MossXR_Anchor*)calloc(1, sizeof(MossXR_Anchor));
+void Moss_XR_SyncActions(MossXR_Session* session) {
+    if (!session || !session->running || !session->actionSetsAttached ||
+        session->attachedActionSets.empty()) {
+        return;
+    }
 
-    XrSpatialAnchorCreateInfoMSFT info{ XR_TYPE_SPATIAL_ANCHOR_CREATE_INFO_MSFT };
-    info.pose = pose->ToXrPose();
-    info.space = g_XR->appSpace;
-    info.time = g_XR->frameState.predictedDisplayTime;
+    std::vector<XrActiveActionSet> activeSets;
+    activeSets.reserve(session->attachedActionSets.size());
+    for (MossXR_ActionSet* set : session->attachedActionSets) {
+        if (set && set->actionSet != XR_NULL_HANDLE) {
+            XrActiveActionSet active{};
+            active.actionSet = set->actionSet;
+            active.subactionPath = XR_NULL_PATH;
+            activeSets.push_back(active);
+        }
+    }
 
-    xrCreateSpatialAnchorMSFT(g_XR->session, &info, &anchor->xrAnchor);
-    xrCreateSpatialAnchorSpaceMSFT(g_XR->session, &anchor->spaceInfo, &anchor->space);
+    if (activeSets.empty()) {
+        return;
+    }
 
-    return anchor;
+    XrActionsSyncInfo syncInfo{XR_TYPE_ACTIONS_SYNC_INFO};
+    syncInfo.countActiveActionSets = static_cast<uint32_t>(activeSets.size());
+    syncInfo.activeActionSets = activeSets.data();
+    xrSyncActions(session->session, &syncInfo);
 }
 
-void Moss_XR_DestroyAnchor(MossXR_Anchor* anchor) {
-    if (!anchor) return;
-    xrDestroySpatialAnchorMSFT(anchor->xrAnchor);
-    xrDestroySpace(anchor->space);
-    free(anchor);
-}
-
-bool Moss_XR_LocateAnchor(MossXR_Anchor* anchor, MossXR_Time time, MossXR_Pose* outPose) {
-    XrSpaceLocation loc{ XR_TYPE_SPACE_LOCATION };
-    xrLocateSpace(anchor->space, g_XR->appSpace, time, &loc);
-
-    if (!(loc.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT))
+bool Moss_XR_GetActionBoolean(MossXR_Action* action) {
+    if (!action || action->type != MossXR_ActionType::Boolean || !g_XR.session) {
         return false;
+    }
 
-    outPose->FromXrPose(loc.pose);
+    XrActionStateGetInfo getInfo{XR_TYPE_ACTION_STATE_GET_INFO};
+    getInfo.action = action->action;
+
+    XrActionStateBoolean state{XR_TYPE_ACTION_STATE_BOOLEAN};
+    if (XR_FAILED(xrGetActionStateBoolean(
+            g_XR.session->session, &getInfo, &state))) {
+        return false;
+    }
+    return state.isActive == XR_TRUE && state.currentState == XR_TRUE;
+}
+
+float Moss_XR_GetActionFloat(MossXR_Action* action) {
+    if (!action || action->type != MossXR_ActionType::Float || !g_XR.session) {
+        return 0.0f;
+    }
+
+    XrActionStateGetInfo getInfo{XR_TYPE_ACTION_STATE_GET_INFO};
+    getInfo.action = action->action;
+
+    XrActionStateFloat state{XR_TYPE_ACTION_STATE_FLOAT};
+    if (XR_FAILED(xrGetActionStateFloat(
+            g_XR.session->session, &getInfo, &state))) {
+        return 0.0f;
+    }
+    return state.isActive == XR_TRUE ? state.currentState : 0.0f;
+}
+
+bool Moss_XR_GetActionPose(MossXR_Action* action, MossXR_Pose* outPose) {
+    if (!action || !outPose || action->type != MossXR_ActionType::Pose ||
+        !g_XR.session || !g_XR.session->running) {
+        return false;
+    }
+
+    if (action->poseSpace == XR_NULL_HANDLE) {
+        XrActionSpaceCreateInfo spaceInfo{XR_TYPE_ACTION_SPACE_CREATE_INFO};
+        spaceInfo.action = action->action;
+        spaceInfo.poseInActionSpace.orientation.w = 1.0f;
+        if (XR_FAILED(xrCreateActionSpace(
+                g_XR.session->session, &spaceInfo, &action->poseSpace))) {
+            return false;
+        }
+    }
+
+    XrActionStateGetInfo getInfo{XR_TYPE_ACTION_STATE_GET_INFO};
+    getInfo.action = action->action;
+    XrActionStatePose state{XR_TYPE_ACTION_STATE_POSE};
+    if (XR_FAILED(xrGetActionStatePose(
+            g_XR.session->session, &getInfo, &state)) ||
+        state.isActive != XR_TRUE) {
+        return false;
+    }
+
+    XrSpaceLocation location{XR_TYPE_SPACE_LOCATION};
+    if (XR_FAILED(xrLocateSpace(
+            action->poseSpace,
+            g_XR.session->appSpace,
+            g_XR.session->frameState.predictedDisplayTime,
+            &location)) || !MossXR_IsValidPose(location)) {
+        return false;
+    }
+
+    MossXR_FromXrPose(location.pose, outPose);
     return true;
 }
 
-
-MossXR_Layer* Moss_XR_CreateProjectionLayer(MossXR_Swapchain* swapchain) {
-    MossXR_Layer* layer = new MossXR_Layer();
-    layer->type = MOSS_XR_LAYER_PROJECTION;
-    layer->swapchain = swapchain;
-    return layer;
-}
-
-MossXR_Layer* Moss_XR_CreateQuadLayer(MossXR_Swapchain* swapchain, const MossXR_Pose* pose, Vec2 size) {
-    MossXR_Layer* layer = new MossXR_Layer();
-    layer->type = MOSS_XR_LAYER_QUAD;
-    layer->pose = *pose;
-    layer->size = size;
-    return layer;
-}
-
-void Moss_XR_DestroyLayer(MossXR_Layer* layer) { delete layer; }
-
-void Moss_XR_SubmitLayers(MossXR_Session* session) {
-    std::sort(g_XR.frameGraph.begin(), g_XR.frameGraph.end(),
-        [](auto& a, auto& b){ return a.priority < b.priority; });
-    
-    std::vector<XrCompositionLayerBaseHeader*> baseLayers;
-    for (auto layer : g_XR.layers)
-        baseLayers.push_back((XrCompositionLayerBaseHeader*)layer->xrLayer);
-
-    XrFrameEndInfo endInfo{XR_TYPE_FRAME_END_INFO};
-    endInfo.displayTime = g_XR.frameState.xrFrameState.predictedDisplayTime;
-    endInfo.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-    endInfo.layerCount = (uint32_t)baseLayers.size();
-    endInfo.layers = baseLayers.data();
-
-    xrEndFrame(session->xrSession, &endInfo);
-}
-
-void Moss_XR_PlayHaptic(MossXR_Action* action, XrPath hand, float amplitude, float durationSeconds) {
-    if (!action)
+void Moss_XR_StopHaptic(MossXR_Action* action) {
+    if (!action || action->type != MossXR_ActionType::Haptic ||
+        !g_XR.session || action->action == XR_NULL_HANDLE) {
         return;
-
-    XrHapticVibration vib{XR_TYPE_HAPTIC_VIBRATION};
-    vib.amplitude = amplitude;
-    vib.duration = (XrDuration)(duration * 1e9);
+    }
 
     XrHapticActionInfo info{XR_TYPE_HAPTIC_ACTION_INFO};
-    info.action = action->xrAction;
-    info.subactionPath = hand;
-
-    xrApplyHapticFeedback(g_XR.session->session, &info, (XrHapticBaseHeader*)&vib);
-}
-
-void Moss_XR_StopHaptic(MossXR_Action* action) {
-    if (!action)
-        return;
-
-    XrHapticActionInfo info{ XR_TYPE_HAPTIC_ACTION_INFO };
-    info.action = action->xrAction;
+    info.action = action->action;
     info.subactionPath = XR_NULL_PATH;
-
-    xrStopHapticFeedback(g_XR->session, &info);
+    xrStopHapticFeedback(g_XR.session->session, &info);
 }

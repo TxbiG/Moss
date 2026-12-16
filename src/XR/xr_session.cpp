@@ -1,169 +1,346 @@
-// Moss_XR.cpp
-#include "XR/xr_intern.h"
+#include "xr_intern.h"
 
+#include <algorithm>
+#include <cmath>
+#include <new>
 #include <vector>
-#include <cstring>
 
-static XrTime g_lastPredictedTime = 0;
-static float g_deltaSeconds = 0.0f;
+namespace {
 
+MossXR_SessionState ToMossSessionState(XrSessionState state) {
+    switch (state) {
+        case XR_SESSION_STATE_READY: return MossXR_SessionState::Ready;
+        case XR_SESSION_STATE_SYNCHRONIZED: return MossXR_SessionState::Synchronized;
+        case XR_SESSION_STATE_VISIBLE: return MossXR_SessionState::Visible;
+        case XR_SESSION_STATE_FOCUSED: return MossXR_SessionState::Focused;
+        case XR_SESSION_STATE_STOPPING: return MossXR_SessionState::Stopping;
+        case XR_SESSION_STATE_EXITING: return MossXR_SessionState::Exiting;
+        case XR_SESSION_STATE_LOSS_PENDING: return MossXR_SessionState::LossPending;
+        default: return MossXR_SessionState::Unknown;
+    }
+}
+
+Mat44 CreateOpenXRProjection(const XrFovf& fov, float nearZ, float farZ) {
+    const float left = std::tan(fov.angleLeft);
+    const float right = std::tan(fov.angleRight);
+    const float down = std::tan(fov.angleDown);
+    const float up = std::tan(fov.angleUp);
+    const float width = right - left;
+    const float height = up - down;
+
+    Mat44 projection = Mat44::Zero();
+    if (std::fabs(width) < 1.0e-6f || std::fabs(height) < 1.0e-6f) {
+        return Mat44::Identity();
+    }
+
+    // Right-handed, -Z-forward projection with a [0, 1] depth range.
+    projection(0, 0) = 2.0f / width;
+    projection(1, 1) = 2.0f / height;
+    projection(2, 0) = (right + left) / width;
+    projection(2, 1) = (up + down) / height;
+    projection(2, 2) = -farZ / (farZ - nearZ);
+    projection(2, 3) = -1.0f;
+    projection(3, 2) = -(farZ * nearZ) / (farZ - nearZ);
+    return projection;
+}
+
+} // namespace
 
 MossXR_Session* Moss_XR_CreateSession(void) {
-    if (!g_XR.context) return nullptr;
-
-    MossXR_Session* s = new MossXR_Session();
-
-    XrSessionCreateInfo sci{XR_TYPE_SESSION_CREATE_INFO};
-    sci.systemId = g_XR.context->systemId;
-
-    XrResult res = xrCreateSession(
-        g_XR.context->instance,
-        &sci,
-        &s->session
-    );
-
-    if (res != XR_SUCCESS) {
-        delete s;
+    if (!g_XR.context || g_XR.session) {
         return nullptr;
     }
 
-    // Create local space
-    XrReferenceSpaceCreateInfo rci{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
-    rci.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
-    rci.poseInReferenceSpace.orientation.w = 1.0f;
+    // Moss's public renderer abstraction does not currently expose the native
+    // graphics binding handles required by OpenXR. We support headless XR
+    // sessions (tracking/input) when the runtime advertises XR_MND_headless.
+    // A rendered VR session needs a renderer-specific graphics-binding bridge.
+    if (!g_XR.context->headlessExtensionEnabled) {
+        return nullptr;
+    }
 
-    xrCreateReferenceSpace(s->session, &rci, &s->localSpace);
-    s->appSpace = s->localSpace;
+    MossXR_Session* session = new (std::nothrow) MossXR_Session();
+    if (!session) {
+        return nullptr;
+    }
 
-    g_XR.session = s;
-    return s;
+    XrSessionCreateInfo createInfo{XR_TYPE_SESSION_CREATE_INFO};
+    createInfo.systemId = g_XR.context->systemId;
+
+    XrResult result = xrCreateSession(
+        g_XR.context->instance, &createInfo, &session->session);
+    if (XR_FAILED(result)) {
+        delete session;
+        return nullptr;
+    }
+
+    uint32_t referenceSpaceCount = 0;
+    result = xrEnumerateReferenceSpaces(
+        session->session, 0, &referenceSpaceCount, nullptr);
+    if (XR_FAILED(result) || referenceSpaceCount == 0) {
+        xrDestroySession(session->session);
+        delete session;
+        return nullptr;
+    }
+
+    std::vector<XrReferenceSpaceType> referenceSpaces(referenceSpaceCount);
+    result = xrEnumerateReferenceSpaces(
+        session->session, referenceSpaceCount, &referenceSpaceCount,
+        referenceSpaces.data());
+    if (XR_FAILED(result)) {
+        xrDestroySession(session->session);
+        delete session;
+        return nullptr;
+    }
+
+    const bool hasLocal = std::find(
+        referenceSpaces.begin(), referenceSpaces.end(),
+        XR_REFERENCE_SPACE_TYPE_LOCAL) != referenceSpaces.end();
+    const bool hasStage = std::find(
+        referenceSpaces.begin(), referenceSpaces.end(),
+        XR_REFERENCE_SPACE_TYPE_STAGE) != referenceSpaces.end();
+    const bool hasView = std::find(
+        referenceSpaces.begin(), referenceSpaces.end(),
+        XR_REFERENCE_SPACE_TYPE_VIEW) != referenceSpaces.end();
+
+    if (!hasLocal) {
+        xrDestroySession(session->session);
+        delete session;
+        return nullptr;
+    }
+
+    XrReferenceSpaceCreateInfo spaceInfo{XR_TYPE_REFERENCE_SPACE_CREATE_INFO};
+    spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_LOCAL;
+    spaceInfo.poseInReferenceSpace.orientation.w = 1.0f;
+    result = xrCreateReferenceSpace(
+        session->session, &spaceInfo, &session->localSpace);
+    if (XR_FAILED(result)) {
+        xrDestroySession(session->session);
+        delete session;
+        return nullptr;
+    }
+
+    session->appSpace = session->localSpace;
+    if (hasStage) {
+        XrSpace stageSpace = XR_NULL_HANDLE;
+        spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_STAGE;
+        if (XR_SUCCEEDED(xrCreateReferenceSpace(
+                session->session, &spaceInfo, &stageSpace))) {
+            // The app space is owned separately so both spaces can be destroyed.
+            session->appSpace = stageSpace;
+        }
+    }
+
+    if (hasView) {
+        spaceInfo.referenceSpaceType = XR_REFERENCE_SPACE_TYPE_VIEW;
+        xrCreateReferenceSpace(session->session, &spaceInfo, &session->viewSpace);
+    }
+
+    g_XR.session = session;
+    return session;
 }
 
 void Moss_XR_DestroySession(MossXR_Session* session) {
-    if (!session) return;
+    if (!session) {
+        return;
+    }
 
-    xrDestroySpace(session->localSpace);
-    xrDestroySession(session->session);
+    // Hand trackers and action spaces are session-owned. Destroy them before
+    // destroying the OpenXR session; the action sets themselves may outlive it.
+    if (g_XR.session == session) {
+        if (g_XR.leftHand) {
+            Moss_XR_DestroyHand(g_XR.leftHand);
+        }
+        if (g_XR.rightHand) {
+            Moss_XR_DestroyHand(g_XR.rightHand);
+        }
+        for (MossXR_ActionSet* set : g_XR.actionSets) {
+            if (!set) {
+                continue;
+            }
+            for (auto& entry : set->actions) {
+                MossXR_Action* action = entry.second;
+                if (action && action->poseSpace != XR_NULL_HANDLE) {
+                    xrDestroySpace(action->poseSpace);
+                    action->poseSpace = XR_NULL_HANDLE;
+                }
+            }
+        }
+    }
 
-    if (g_XR.session == session)
+    if (session->running) {
+        xrEndSession(session->session);
+        session->running = false;
+    }
+
+    if (session->viewSpace != XR_NULL_HANDLE) {
+        xrDestroySpace(session->viewSpace);
+    }
+    if (session->appSpace != XR_NULL_HANDLE &&
+        session->appSpace != session->localSpace) {
+        xrDestroySpace(session->appSpace);
+    }
+    if (session->localSpace != XR_NULL_HANDLE) {
+        xrDestroySpace(session->localSpace);
+    }
+    if (session->session != XR_NULL_HANDLE) {
+        xrDestroySession(session->session);
+    }
+
+    if (g_XR.session == session) {
         g_XR.session = nullptr;
-
+    }
     delete session;
 }
 
 bool Moss_XR_BeginFrame(MossXR_Session* session) {
-    XrFrameWaitInfo wait { XR_TYPE_FRAME_WAIT_INFO };
-    xrWaitFrame(session->xrSession, &wait, &g_XR.frameState.xrFrameState);
+    if (!session || !session->running || session->frameBegun) {
+        return false;
+    }
 
-    XrFrameBeginInfo begin { XR_TYPE_FRAME_BEGIN_INFO };
-    xrBeginFrame(session->xrSession, &begin);
+    XrFrameWaitInfo waitInfo{XR_TYPE_FRAME_WAIT_INFO};
+    XrResult result = xrWaitFrame(
+        session->session, &waitInfo, &session->frameState);
+    if (XR_FAILED(result)) {
+        return false;
+    }
 
-    if (g_lastTime)
-        g_deltaSeconds = float((s->frameState.predictedDisplayTime - g_lastTime) * 1e-9);
+    XrFrameBeginInfo beginInfo{XR_TYPE_FRAME_BEGIN_INFO};
+    result = xrBeginFrame(session->session, &beginInfo);
+    if (XR_FAILED(result)) {
+        return false;
+    }
 
-    g_lastTime = s->frameState.predictedDisplayTime;
+    session->frameBegun = true;
     return true;
 }
 
 void Moss_XR_EndFrame(MossXR_Session* session) {
-    if (!session) return;
+    if (!session || !session->frameBegun) {
+        return;
+    }
 
-    std::vector<XrCompositionLayerBaseHeader*> xrLayers;
-    for (auto* l : g_XR.layers)
-        xrLayers.push_back(l->xrLayer);
+    XrFrameEndInfo endInfo{XR_TYPE_FRAME_END_INFO};
+    endInfo.displayTime = session->frameState.predictedDisplayTime;
+    endInfo.environmentBlendMode = session->environmentBlendMode;
+    // No composition-layer API is currently exposed by Moss_XR.h. Submit a
+    // valid zero-layer frame until renderer swapchain/layer integration lands.
+    endInfo.layerCount = 0;
+    endInfo.layers = nullptr;
 
-    XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};
-    end.displayTime =
-        session->frameState.predictedDisplayTime;
-    end.environmentBlendMode = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
-    end.layerCount = (uint32_t)xrLayers.size();
-    end.layers = xrLayers.data();
-
-    xrEndFrame(session->session, &end);
+    xrEndFrame(session->session, &endInfo);
+    session->frameBegun = false;
 }
 
-
-uint32_t Moss_XR_GetViewCount(MossXR_Session*) {
-    return 2; // stereo HMD default
+MossXR_Time Moss_XR_GetPredictedDisplayTime(MossXR_Session* session) {
+    if (!session) {
+        return 0;
+    }
+    return static_cast<MossXR_Time>(session->frameState.predictedDisplayTime);
 }
 
-
-/*! @brief X @param X */
-MossXR_Time Moss_XR_GetPredictedDisplayTime() {
-    if (!g_ctx) return 0;
-    XrTime predictedTime = g_ctx->frameState.xrFrameState.predictedDisplayTime;
-    if (g_lastPredictedTime != 0)
-        g_deltaSeconds = (float)((predictedTime - g_lastPredictedTime) * 1e-9);
-    g_lastPredictedTime = predictedTime;
-    return predictedTime;
+float Moss_XR_GetDeltaSeconds(void) {
+    if (!g_XR.session || !g_XR.session->frameState.predictedDisplayPeriod) {
+        return 0.0f;
+    }
+    return static_cast<float>(
+        static_cast<double>(g_XR.session->frameState.predictedDisplayPeriod) * 1.0e-9);
 }
 
-/*! @brief X @return */
-float Moss_XR_GetDeltaSeconds(void) { return g_deltaSeconds; }
+void Moss_XR_HandleEvents(MossXR_Session* session) {
+    if (!g_XR.context || !session) {
+        return;
+    }
 
+    XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
+    for (;;) {
+        const XrResult pollResult = xrPollEvent(g_XR.context->instance, &event);
+        if (pollResult == XR_EVENT_UNAVAILABLE) {
+            break;
+        }
+        if (XR_FAILED(pollResult)) {
+            break;
+        }
 
-bool Moss_XR_GetView(MossXR_Session* session, uint32_t index, MossXR_View* outView) {
-    if (!session || !outView || index >= 2)
-        return false;
+        if (event.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) {
+            const auto* stateEvent =
+                reinterpret_cast<const XrEventDataSessionStateChanged*>(&event);
+            if (stateEvent->session == session->session) {
+                session->xrState = stateEvent->state;
+                session->mossState = ToMossSessionState(stateEvent->state);
 
-    XrView views[2]{{XR_TYPE_VIEW},{XR_TYPE_VIEW}};
-    XrViewLocateInfo vli{XR_TYPE_VIEW_LOCATE_INFO};
-    vli.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
-    vli.displayTime = session->frameState.predictedDisplayTime;
-    vli.space = session->appSpace;
+                if (stateEvent->state == XR_SESSION_STATE_READY && !session->running) {
+                    XrSessionBeginInfo beginInfo{XR_TYPE_SESSION_BEGIN_INFO};
+                    beginInfo.primaryViewConfigurationType =
+                        g_XR.context->viewConfigurationType;
+                    if (XR_SUCCEEDED(xrBeginSession(session->session, &beginInfo))) {
+                        session->running = true;
+                    }
+                } else if (stateEvent->state == XR_SESSION_STATE_STOPPING) {
+                    if (session->running) {
+                        xrEndSession(session->session);
+                        session->running = false;
+                    }
+                } else if (stateEvent->state == XR_SESSION_STATE_EXITING ||
+                           stateEvent->state == XR_SESSION_STATE_LOSS_PENDING) {
+                    session->running = false;
+                }
+            }
+        }
 
-    XrViewState vs{XR_TYPE_VIEW_STATE};
-    uint32_t count = 0;
-
-    xrLocateViews(session->session, &vli, &vs, 2, &count, views);
-
-    const XrView& v = views[index];
-
-    outView->pose.position = {v.pose.position.x, v.pose.position.y, v.pose.position.z};
-    outView->pose.orientation = {
-        v.pose.orientation.x,
-        v.pose.orientation.y,
-        v.pose.orientation.z,
-        v.pose.orientation.w
-    };
-
-    outView->fov.left  = v.fov.angleLeft;
-    outView->fov.right = v.fov.angleRight;
-    outView->fov.up    = v.fov.angleUp;
-    outView->fov.down  = v.fov.angleDown;
-
-    return true;
+        event = XrEventDataBuffer{XR_TYPE_EVENT_DATA_BUFFER};
+    }
 }
 
 MossXR_SessionState Moss_XR_GetSessionState(MossXR_Session* session) {
-    if (!session) return MOSS_XR_SESSION_UNKNOWN;
-    return session->state;
+    return session ? session->mossState : MossXR_SessionState::Unknown;
 }
 
+uint32_t Moss_XR_GetViewCount(MossXR_Session* /*session*/) {
+    return g_XR.context ? g_XR.context->viewCount : 0;
+}
 
-
-
-
-void Moss_XR_HandleEvents(MossXR_Session* session) {
-    XrEventDataBuffer event{XR_TYPE_EVENT_DATA_BUFFER};
-    while (xrPollEvent(g_XR.context->instance, &event) == XR_SUCCESS) {
-        switch (event.type) {
-            case XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED: {
-                auto* ev = (XrEventDataSessionStateChanged*)&event;
-                g_XR.sessionState = (MossXR_SessionState)ev->state;
-                if (g_XR.sessionState == XR_SESSION_STATE_READY) {
-                    XrSessionBeginInfo beginInfo{XR_TYPE_SESSION_BEGIN_INFO};
-                    beginInfo.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO;
-                    xrBeginSession(session->xrSession, &beginInfo);
-                }
-                if (g_XR.sessionState == XR_SESSION_STATE_STOPPING ||
-                    g_XR.sessionState == XR_SESSION_STATE_EXITING) {
-                    session->running = false;
-                }
-                break;
-            }
-            default: break;
-        }
-        event.type = XR_TYPE_EVENT_DATA_BUFFER;
+bool Moss_XR_GetView(
+    MossXR_Session* session,
+    uint32_t index,
+    MossXR_View* outView) {
+    if (!session || !outView || !g_XR.context ||
+        index >= g_XR.context->viewCount ||
+        session->frameState.predictedDisplayTime == 0) {
+        return false;
     }
+
+    std::vector<XrView> views(
+        g_XR.context->viewCount, XrView{XR_TYPE_VIEW});
+
+    XrViewLocateInfo locateInfo{XR_TYPE_VIEW_LOCATE_INFO};
+    locateInfo.viewConfigurationType = g_XR.context->viewConfigurationType;
+    locateInfo.displayTime = session->frameState.predictedDisplayTime;
+    locateInfo.space = session->appSpace;
+
+    XrViewState viewState{XR_TYPE_VIEW_STATE};
+    uint32_t viewCountOutput = 0;
+    const XrResult result = xrLocateViews(
+        session->session,
+        &locateInfo,
+        &viewState,
+        static_cast<uint32_t>(views.size()),
+        &viewCountOutput,
+        views.data());
+    if (XR_FAILED(result) || index >= viewCountOutput) {
+        return false;
+    }
+
+    const XrView& xrView = views[index];
+    MossXR_FromXrPose(xrView.pose, &outView->pose);
+    outView->fov.left = xrView.fov.angleLeft;
+    outView->fov.right = xrView.fov.angleRight;
+    outView->fov.up = xrView.fov.angleUp;
+    outView->fov.down = xrView.fov.angleDown;
+
+    const Mat44 cameraWorld = Mat44::RotationTranslation(
+        outView->pose.orientation, outView->pose.position);
+    outView->view = cameraWorld.InversedRotationTranslation();
+    outView->projection = CreateOpenXRProjection(xrView.fov, 0.05f, 1000.0f);
+    return true;
 }
