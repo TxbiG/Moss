@@ -26,7 +26,7 @@ public:
 	virtual bool				ReadCount(uint32_t &outCount) override;
 
 	virtual bool				ReadPrimitiveData(uint8_t &outPrimitive) override;
-	virtual bool				ReadPrimitiveData(uint16 &outPrimitive) override;
+	virtual bool				ReadPrimitiveData(uint16_t &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(int &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(uint32_t &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(uint64_t &outPrimitive) override;

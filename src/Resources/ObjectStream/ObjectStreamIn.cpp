@@ -476,14 +476,14 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 						break;
 					}
 
-				case EOSDataType::T_uint8:
+				case EOSDataType::T_uint8_t:
 					{
 						uint8_t temporary;
 						continue_reading = ReadPrimitiveData(temporary);
 						break;
 					}
 
-				case EOSDataType::T_uint16:
+				case EOSDataType::T_uint16_t:
 					{
 						uint16_t temporary;
 						continue_reading = ReadPrimitiveData(temporary);
@@ -497,14 +497,14 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 						break;
 					}
 
-				case EOSDataType::T_uint32:
+				case EOSDataType::T_uint32_t:
 					{
 						uint32_t temporary;
 						continue_reading = ReadPrimitiveData(temporary);
 						break;
 					}
 
-				case EOSDataType::T_uint64:
+				case EOSDataType::T_uint64_t:
 					{
 						uint64_t temporary;
 						continue_reading = ReadPrimitiveData(temporary);

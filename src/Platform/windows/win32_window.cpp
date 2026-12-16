@@ -371,7 +371,7 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     DestroyWindow(fakeHWND);
 
     // Real init for opengl window
-    if (!window) { return NULL; }
+    //if (!handle) { return NULL; }
 
     RECT borderRect = {0};
     AdjustWindowRectEx(&borderRect, WS_OVERLAPPEDWINDOW, 0, 0);

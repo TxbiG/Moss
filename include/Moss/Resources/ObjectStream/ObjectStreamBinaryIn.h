@@ -4,7 +4,9 @@
 
 #pragma once
 
+#include <Moss/Core/StringTools.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamIn.h>
+#include <Moss/Variants/TMap.h>
 
 #ifdef MOSS_OBJECT_STREAM
 
@@ -26,7 +28,7 @@ public:
 	virtual bool				ReadCount(uint32_t &outCount) override;
 
 	virtual bool				ReadPrimitiveData(uint8_t &outPrimitive) override;
-	virtual bool				ReadPrimitiveData(uint16 &outPrimitive) override;
+	virtual bool				ReadPrimitiveData(uint16_t &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(int &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(uint32_t &outPrimitive) override;
 	virtual bool				ReadPrimitiveData(uint64_t &outPrimitive) override;
@@ -46,10 +48,10 @@ public:
 	virtual bool				ReadPrimitiveData(DMat44 &outPrimitive) override;
 
 private:
-	using StringTable = UnorderedMap<uint32_t, String>;
+	using StringTable = TMap<uint32_t, String>;
 
-	StringTable					mStringTable;
-	uint32_t						mNextStringID = 0x80000000;
+	StringTable mStringTable;
+	uint32_t	mNextStringID = 0x80000000;
 };
 
 MOSS_SUPPRESS_WARNINGS_END

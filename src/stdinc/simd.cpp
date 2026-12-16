@@ -443,8 +443,9 @@ MOSS_INLINE float Moss_Simd_f_Sum(Moss_Simd128f v) {
     __m128 sums = __lsx_vfadd_s(v, shuf);
     __m128 shuf2 = reinterpret_cast<__m128>(__lsx_vshuf4i_w(reinterpret_cast<__m128i>(sums), 0b01001110)); // (z+w, w+z, ...)
     __m128 total = __lsx_vfadd_s(sums, shuf2);
-    union { int32_t i; float f; } u = { __lsx_vpickve2gr_w(reinterpret_cast<__m128i>(total), 0) };
     return u.f;
+#else
+    union { int32_t i; float f; } u = { __lsx_vpickve2gr_w(reinterpret_cast<__m128i>(total), 0) };
 }
 
 MOSS_INLINE float Moss_Simd_f_Dot3(Moss_Simd128f a, Moss_Simd128f b) {
@@ -531,7 +532,7 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_i_Set(int32_t x, int32_t y, int32_t z, int32
 // 64-Bit Floating Point / Doubles (_d / 2 elements per 128-bit register)
 // ============================================================================
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Set1(double v) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm_set1_pd(v);
 #elif defined(MOSS_SIMD_LSX)
     union { double d; int64_t i; } u = { v };
@@ -540,7 +541,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Set1(double v) {
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Add(Moss_Simd128d a, Moss_Simd128d b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm_add_pd(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfadd_d(a, b);
@@ -548,7 +549,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Add(Moss_Simd128d a, Moss_Simd128d b) {
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
      return _mm_sub_pd(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfsub_d(a, b);
@@ -556,7 +557,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b) {
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm_mul_pd(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfmul_d(a, b);
@@ -564,7 +565,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b) {
 #endif 
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm_div_pd(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfdiv_d(a, b);
@@ -576,7 +577,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
 // High-End Register Scales (256-Bit / AVX2 Variations)
 // ============================================================================
 MOSS_INLINE Moss_Simd256i Moss_Simd256_i_Add(Moss_Simd256i a, Moss_Simd256i b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm256_add_epi32(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lasx_xvfadd_s(a, b);
@@ -584,7 +585,7 @@ MOSS_INLINE Moss_Simd256i Moss_Simd256_i_Add(Moss_Simd256i a, Moss_Simd256i b) {
 #endif
 }
 MOSS_INLINE Moss_Simd256f Moss_Simd256_f_Add(Moss_Simd256f a, Moss_Simd256f b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm256_add_ps(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lasx_xvadd_w(a, b);
@@ -592,7 +593,7 @@ MOSS_INLINE Moss_Simd256f Moss_Simd256_f_Add(Moss_Simd256f a, Moss_Simd256f b) {
 #endif
 }
 MOSS_INLINE Moss_Simd256d Moss_Simd256_d_Add(Moss_Simd256d a, Moss_Simd256d b) {
-#if defined(MOSS_SIMD_SEE)
+#if defined(MOSS_SIMD_SSE)
     return _mm256_add_pd(a, b);
 #elif defined(MOSS_SIMD_LSX)
      return __lasx_xvfadd_d(a, b);
@@ -605,21 +606,21 @@ template <unsigned I0, unsigned I1, unsigned I2, unsigned I3>
 MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle(Moss_Simd128f inV0, Moss_Simd128f inV1) {
 #if defined(MOSS_SIMD_SSE)
     if constexpr (I0 < 4 && I1 < 4 && I2 < 4 && I3 < 4) {
-        return _mm_shuffle_ps(a, a, _MM_SHUFFLE(I3, I2, I1, I0));
+        return _mm_shuffle_ps(inV0, inV0, _MM_SHUFFLE(I3, I2, I1, I0));
     } else if constexpr (I0 >= 4 && I1 >= 4 && I2 >= 4 && I3 >= 4) {
-        return _mm_shuffle_ps(b, b, _MM_SHUFFLE(I3 - 4, I2 - 4, I1 - 4, I0 - 4));
+        return _mm_shuffle_ps(inV1, inV1, _MM_SHUFFLE(I3 - 4, I2 - 4, I1 - 4, I0 - 4));
     } else if constexpr (I0 < 4 && I1 < 4 && I2 >= 4 && I3 >= 4) {
-        return _mm_shuffle_ps(a, b, _MM_SHUFFLE(I3 - 4, I2 - 4, I1, I0));
+        return _mm_shuffle_ps(inV0, inV1, _MM_SHUFFLE(I3 - 4, I2 - 4, I1, I0));
     } else if constexpr (I0 >= 4 && I1 >= 4 && I2 < 4 && I3 < 4) {
-        return _mm_shuffle_ps(b, a, _MM_SHUFFLE(I3, I2, I1 - 4, I0 - 4));
+        return _mm_shuffle_ps(inV1, inV0, _MM_SHUFFLE(I3, I2, I1 - 4, I0 - 4));
     } else {
         // Mixed cross-lane fallback (e.g., <0, 2, 4, 6> or <1, 3, 5, 7>)
-        __m128 t0 = _mm_shuffle_ps(a, b, _MM_SHUFFLE(I2 & 3, I0 & 3, I2 & 3, I0 & 3));
-        __m128 t1 = _mm_shuffle_ps(a, b, _MM_SHUFFLE(I3 & 3, I1 & 3, I3 & 3, I1 & 3));
+        __m128 t0 = _mm_shuffle_ps(inV0, inV1, _MM_SHUFFLE(I2 & 3, I0 & 3, I2 & 3, I0 & 3));
+        __m128 t1 = _mm_shuffle_ps(inV0, inV1, _MM_SHUFFLE(I3 & 3, I1 & 3, I3 & 3, I1 & 3));
         return _mm_unpacklo_ps(t0, t1);
     }
 
-#if defined(MOSS_USE_RVV)
+#elif defined(MOSS_USE_RVV)
     vfloat32m2_t combined = __riscv_vlmul_ext_v_f32m1_f32m2(inV0);
     combined = __riscv_vslideup_vx_f32m2(combined, __riscv_vlmul_ext_v_f32m1_f32m2(inV1), 4, 8);
 

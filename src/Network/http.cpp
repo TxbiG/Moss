@@ -507,6 +507,9 @@ E make_job(const ENetHttpRequestDesc* d, Job& job) {
 
 } // namespace
 
+
+struct ENetHttpDownloadHttpResult;
+
 // ------------------------------------------------------------------
 // request object, worker pool, main-thread delivery
 // ------------------------------------------------------------------

@@ -42,8 +42,7 @@ public:
 
 	/// Main function to read an object from a stream (reference counting pointer version)
 	template <class T>
-	static bool sReadObject(istream &inStream, Ref<T> &outObject)
-	{
+	static bool sReadObject(istream &inStream, Ref<T> &outObject) {
 		T *object = nullptr;
 		bool result = sReadObject(inStream, object);
 		outObject = object;
@@ -52,8 +51,7 @@ public:
 
 	/// Main function to read an object from a file
 	template <class T>
-	static bool sReadObject(const char *inFileName, T *&outObject)
-	{
+	static bool sReadObject(const char *inFileName, T *&outObject) {
 		std::ifstream stream;
 		stream.open(inFileName, std::ifstream::in | std::ifstream::binary);
 		if (!stream.is_open())
@@ -63,8 +61,7 @@ public:
 
 	/// Main function to read an object from a file (reference counting pointer version)
 	template <class T>
-	static bool sReadObject(const char *inFileName, Ref<T> &outObject)
-	{
+	static bool sReadObject(const char *inFileName, Ref<T> &outObject) {
 		T *object = nullptr;
 		bool result = sReadObject(inFileName, object);
 		outObject = object;
@@ -98,8 +95,7 @@ protected:
 
 private:
 	/// Class descriptions
-	struct AttributeDescription
-	{
+	struct AttributeDescription {
 		int						mArrayDepth = 0;
 		EOSDataType				mSourceType = EOSDataType::Invalid;
 		EOSDataType				mDestinationType = EOSDataType::Invalid;
@@ -107,8 +103,7 @@ private:
 		int						mIndex = -1;
 	};
 
-	struct ClassDescription
-	{
+	struct ClassDescription {
 								ClassDescription() = default;
 		explicit				ClassDescription(const RTTI *inRTTI)					: mRTTI(inRTTI) { }
 
@@ -116,8 +111,7 @@ private:
 		TArray<AttributeDescription>	mAttributes;
 	};
 
-	struct ObjectInfo
-	{
+	struct ObjectInfo {
 								ObjectInfo() = default;
 								ObjectInfo(void *inInstance, const RTTI *inRTTI)		: mInstance(inInstance), mRTTI(inRTTI) { }
 
@@ -125,8 +119,7 @@ private:
 		const RTTI *			mRTTI = nullptr;
 	};
 
-	struct Link
-	{
+	struct Link {
 		void **					mPointer;
 		int						mRefCountOffset;
 		Identifier				mIdentifier;

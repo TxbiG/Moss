@@ -70,10 +70,10 @@ uint64_t stable_hash(const char* text) {
 }
 
 bool valid_algorithm(Moss_RandomAlgorithm algorithm) {
-    return algorithm == MOSS_RANDOM_ALGORITHM_PCG32 ||
-           algorithm == MOSS_RANDOM_ALGORITHM_XOSHIRO256SS ||
-           algorithm == MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 ||
-           algorithm == MOSS_RANDOM_ALGORITHM_SPLITMIX64;
+    return algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PCG32 ||
+           algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_XOSHIRO256SS ||
+           algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 ||
+           algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_SPLITMIX64;
 }
 
 uint32_t pcg32_next(Moss_RandomGenerator* generator) {
@@ -184,7 +184,7 @@ void seed_generator(Moss_RandomGenerator* generator, uint64_t seed, uint64_t seq
     generator->normal_spare = 0.0;
 
     switch (generator->algorithm) {
-        case MOSS_RANDOM_ALGORITHM_PCG32:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PCG32:
             generator->words[0] = 0u;
             generator->words[1] = (sequence << 1u) | 1u;
             (void)pcg32_next(generator);
@@ -192,7 +192,7 @@ void seed_generator(Moss_RandomGenerator* generator, uint64_t seed, uint64_t seq
             (void)pcg32_next(generator);
             break;
 
-        case MOSS_RANDOM_ALGORITHM_XOSHIRO256SS: {
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_XOSHIRO256SS: {
             uint64_t state = seed;
             for (unsigned int i = 0; i < 4u; ++i)
                 generator->words[i] = splitmix64_next(&state);
@@ -202,12 +202,12 @@ void seed_generator(Moss_RandomGenerator* generator, uint64_t seed, uint64_t seq
             break;
         }
 
-        case MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
             generator->words[0] = seed;
             generator->words[5] = 4u; /* No cached output block yet. */
             break;
 
-        case MOSS_RANDOM_ALGORITHM_SPLITMIX64:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_SPLITMIX64:
             generator->words[0] = seed;
             break;
 
@@ -218,13 +218,13 @@ void seed_generator(Moss_RandomGenerator* generator, uint64_t seed, uint64_t seq
 
 uint32_t next_u32_internal(Moss_RandomGenerator* generator) {
     switch (generator->algorithm) {
-        case MOSS_RANDOM_ALGORITHM_PCG32:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PCG32:
             return pcg32_next(generator);
-        case MOSS_RANDOM_ALGORITHM_XOSHIRO256SS:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_XOSHIRO256SS:
             return static_cast<uint32_t>(xoshiro256ss_next(generator) >> 32u);
-        case MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
             return philox_next_u32(generator);
-        case MOSS_RANDOM_ALGORITHM_SPLITMIX64:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_SPLITMIX64:
             return static_cast<uint32_t>(splitmix64_next(&generator->words[0]) >> 32u);
         default:
             return 0u;
@@ -233,12 +233,12 @@ uint32_t next_u32_internal(Moss_RandomGenerator* generator) {
 
 uint64_t next_u64_internal(Moss_RandomGenerator* generator) {
     switch (generator->algorithm) {
-        case MOSS_RANDOM_ALGORITHM_XOSHIRO256SS:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_XOSHIRO256SS:
             return xoshiro256ss_next(generator);
-        case MOSS_RANDOM_ALGORITHM_SPLITMIX64:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_SPLITMIX64:
             return splitmix64_next(&generator->words[0]);
-        case MOSS_RANDOM_ALGORITHM_PCG32:
-        case MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PCG32:
+        case Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PHILOX4X32_10:
             return (static_cast<uint64_t>(next_u32_internal(generator)) << 32u) |
                    static_cast<uint64_t>(next_u32_internal(generator));
         default:
@@ -276,7 +276,7 @@ Moss_RandomStatus fill_from_urandom(uint8_t* output, size_t size) {
 #endif
     const int descriptor = ::open("/dev/urandom", flags);
     if (descriptor < 0)
-        return MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
 
     size_t offset = 0u;
     while (offset < size) {
@@ -288,11 +288,11 @@ Moss_RandomStatus fill_from_urandom(uint8_t* output, size_t size) {
         if (amount < 0 && errno == EINTR)
             continue;
         ::close(descriptor);
-        return MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
     }
 
     ::close(descriptor);
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 #endif
 
@@ -302,9 +302,9 @@ extern "C" {
 
 Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size) {
     if (size == 0u)
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     if (destination == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     uint8_t* output = static_cast<uint8_t*>(destination);
 
@@ -323,10 +323,10 @@ Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size) 
             chunk,
             BCRYPT_USE_SYSTEM_PREFERRED_RNG);
         if (status < 0)
-            return MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
+            return Moss_RandomStatus::MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
         offset += static_cast<size_t>(chunk);
     }
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 
 #elif defined(__APPLE__)
     const size_t max_chunk = 1024u * 1024u;
@@ -335,10 +335,10 @@ Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size) 
         const size_t remaining = size - offset;
         const size_t chunk = remaining > max_chunk ? max_chunk : remaining;
         if (SecRandomCopyBytes(kSecRandomDefault, chunk, output + offset) != errSecSuccess)
-            return MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
+            return Moss_RandomStatus::MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
         offset += chunk;
     }
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 
 #elif defined(__linux__)
     size_t offset = 0u;
@@ -355,13 +355,13 @@ Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size) 
             continue;
         if (amount < 0 && errno == ENOSYS)
             return fill_from_urandom(output + offset, size - offset);
-        return MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_SYSTEM_FAILURE;
     }
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 
 #else
     (void)output;
-    return MOSS_RANDOM_STATUS_UNSUPPORTED;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_UNSUPPORTED;
 #endif
 }
 
@@ -375,18 +375,18 @@ Moss_RandomStatus Moss_RandomTrueBytes(
     size_t size
 ) {
     if (size == 0u)
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     if (provider == nullptr || provider->fill_bytes == nullptr || destination == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     return provider->fill_bytes(provider->user_data, destination, size);
 }
 
 Moss_RandomStatus Moss_RandomGetSystemSeed(uint64_t* out_seed) {
     if (out_seed == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     uint64_t seed = 0u;
     const Moss_RandomStatus status = Moss_RandomSystemEntropyBytes(&seed, sizeof(seed));
-    if (status == MOSS_RANDOM_STATUS_OK)
+    if (status == Moss_RandomStatus::MOSS_RANDOM_STATUS_OK)
         *out_seed = seed;
     return status;
 }
@@ -398,20 +398,20 @@ Moss_RandomStatus Moss_RandomCreate(
     Moss_RandomGenerator** out_generator
 ) {
     if (out_generator == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_generator = nullptr;
     if (!valid_algorithm(algorithm))
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     Moss_RandomGenerator* generator = new (std::nothrow) Moss_RandomGenerator;
     if (generator == nullptr)
-        return MOSS_RANDOM_STATUS_OUT_OF_MEMORY;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OUT_OF_MEMORY;
 
     std::memset(generator, 0, sizeof(*generator));
     generator->algorithm = algorithm;
     seed_generator(generator, seed, sequence);
     *out_generator = generator;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomCreateFromSystemEntropy(
@@ -422,10 +422,10 @@ Moss_RandomStatus Moss_RandomCreateFromSystemEntropy(
     uint64_t seed = 0u;
     Moss_RandomStatus status;
     if (out_generator == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_generator = nullptr;
     status = Moss_RandomGetSystemSeed(&seed);
-    if (status != MOSS_RANDOM_STATUS_OK)
+    if (status != Moss_RandomStatus::MOSS_RANDOM_STATUS_OK)
         return status;
     return Moss_RandomCreate(algorithm, seed, sequence, out_generator);
 }
@@ -452,7 +452,7 @@ Moss_RandomStatus Moss_RandomCreateNamedStream(
     Moss_RandomGenerator** out_generator
 ) {
     if (stream_name == nullptr || stream_name[0] == '\0')
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     return Moss_RandomCreateStream(algorithm, master_seed, stable_hash(stream_name), out_generator);
 }
 
@@ -466,29 +466,29 @@ Moss_RandomStatus Moss_RandomReseed(
     uint64_t sequence
 ) {
     if (generator == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     seed_generator(generator, seed, sequence);
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomAlgorithm Moss_RandomGetAlgorithm(const Moss_RandomGenerator* generator) {
     if (generator == nullptr)
-        return MOSS_RANDOM_ALGORITHM_INVALID;
+        return Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_INVALID;
     return generator->algorithm;
 }
 
 Moss_RandomStatus Moss_RandomNextU32(Moss_RandomGenerator* generator, uint32_t* out_value) {
     if (generator == nullptr || out_value == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_value = next_u32_internal(generator);
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomNextU64(Moss_RandomGenerator* generator, uint64_t* out_value) {
     if (generator == nullptr || out_value == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_value = next_u64_internal(generator);
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomGetState(
@@ -496,7 +496,7 @@ Moss_RandomStatus Moss_RandomGetState(
     Moss_RandomState* out_state
 ) {
     if (generator == nullptr || out_state == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     std::memset(out_state, 0, sizeof(*out_state));
     out_state->version = MOSS_RANDOM_STATE_VERSION;
@@ -505,7 +505,7 @@ Moss_RandomStatus Moss_RandomGetState(
     std::memcpy(out_state->auxiliary, generator->auxiliary, sizeof(generator->auxiliary));
     out_state->has_normal_spare = generator->has_normal_spare;
     out_state->normal_spare = generator->normal_spare;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomSetState(
@@ -513,30 +513,30 @@ Moss_RandomStatus Moss_RandomSetState(
     const Moss_RandomState* state
 ) {
     if (generator == nullptr || state == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     if (state->version != MOSS_RANDOM_STATE_VERSION ||
         state->algorithm != static_cast<uint32_t>(generator->algorithm) ||
         state->has_normal_spare > 1u ||
         !std::isfinite(state->normal_spare))
-        return MOSS_RANDOM_STATUS_INVALID_STATE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_STATE;
 
-    if (generator->algorithm == MOSS_RANDOM_ALGORITHM_PCG32 &&
+    if (generator->algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PCG32 &&
         (state->words[1] & 1u) == 0u)
-        return MOSS_RANDOM_STATUS_INVALID_STATE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_STATE;
 
-    if (generator->algorithm == MOSS_RANDOM_ALGORITHM_XOSHIRO256SS &&
+    if (generator->algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_XOSHIRO256SS &&
         (state->words[0] | state->words[1] | state->words[2] | state->words[3]) == 0u)
-        return MOSS_RANDOM_STATUS_INVALID_STATE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_STATE;
 
-    if (generator->algorithm == MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 &&
+    if (generator->algorithm == Moss_RandomAlgorithm::MOSS_RANDOM_ALGORITHM_PHILOX4X32_10 &&
         state->words[5] > 4u)
-        return MOSS_RANDOM_STATUS_INVALID_STATE;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_STATE;
 
     std::memcpy(generator->words, state->words, sizeof(generator->words));
     std::memcpy(generator->auxiliary, state->auxiliary, sizeof(generator->auxiliary));
     generator->has_normal_spare = state->has_normal_spare;
     generator->normal_spare = state->normal_spare;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomRangeU32(
@@ -546,10 +546,10 @@ Moss_RandomStatus Moss_RandomRangeU32(
     uint32_t* out_value
 ) {
     if (generator == nullptr || out_value == nullptr || minimum > maximum)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     const uint64_t span = static_cast<uint64_t>(maximum) - minimum + 1u;
     *out_value = static_cast<uint32_t>(static_cast<uint64_t>(minimum) + uniform_below(generator, span));
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomRangeU64(
@@ -559,10 +559,10 @@ Moss_RandomStatus Moss_RandomRangeU64(
     uint64_t* out_value
 ) {
     if (generator == nullptr || out_value == nullptr || minimum > maximum)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     const uint64_t span = maximum - minimum + 1u;
     *out_value = minimum + uniform_below(generator, span);
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomRangeI64(
@@ -572,7 +572,7 @@ Moss_RandomStatus Moss_RandomRangeI64(
     int64_t* out_value
 ) {
     if (generator == nullptr || out_value == nullptr || minimum > maximum)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     const uint64_t ordered_min = static_cast<uint64_t>(minimum) ^ MOSS_SIGN_BIT;
     const uint64_t ordered_max = static_cast<uint64_t>(maximum) ^ MOSS_SIGN_BIT;
@@ -584,7 +584,7 @@ Moss_RandomStatus Moss_RandomRangeI64(
     else
         *out_value = (std::numeric_limits<int64_t>::min)() + static_cast<int64_t>(ordered_value);
 
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomRangeI32(
@@ -595,10 +595,10 @@ Moss_RandomStatus Moss_RandomRangeI32(
 ) {
     int64_t value = 0;
     if (out_value == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     const Moss_RandomStatus status = Moss_RandomRangeI64(
         generator, static_cast<int64_t>(minimum), static_cast<int64_t>(maximum), &value);
-    if (status == MOSS_RANDOM_STATUS_OK)
+    if (status == Moss_RandomStatus::MOSS_RANDOM_STATUS_OK)
         *out_value = static_cast<int32_t>(value);
     return status;
 }
@@ -611,10 +611,10 @@ Moss_RandomStatus Moss_RandomRangeFloat(
 ) {
     if (generator == nullptr || out_value == nullptr ||
         !std::isfinite(minimum) || !std::isfinite(maximum) || minimum > maximum)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     if (minimum == maximum) {
         *out_value = minimum;
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     }
     const double unit = static_cast<double>(unit_float(generator));
     float value = static_cast<float>(static_cast<double>(minimum) * (1.0 - unit) +
@@ -624,7 +624,7 @@ Moss_RandomStatus Moss_RandomRangeFloat(
     if (value < minimum)
         value = minimum;
     *out_value = value;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomRangeDouble(
@@ -635,10 +635,10 @@ Moss_RandomStatus Moss_RandomRangeDouble(
 ) {
     if (generator == nullptr || out_value == nullptr ||
         !std::isfinite(minimum) || !std::isfinite(maximum) || minimum > maximum)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     if (minimum == maximum) {
         *out_value = minimum;
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     }
     const double unit = unit_double(generator);
     double value = minimum * (1.0 - unit) + maximum * unit;
@@ -647,7 +647,7 @@ Moss_RandomStatus Moss_RandomRangeDouble(
     if (value < minimum)
         value = minimum;
     *out_value = value;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomChance(
@@ -657,9 +657,9 @@ Moss_RandomStatus Moss_RandomChance(
 ) {
     if (generator == nullptr || out_result == nullptr ||
         !std::isfinite(probability) || probability < 0.0 || probability > 1.0)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_result = unit_double(generator) < probability ? 1 : 0;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomNormal(
@@ -670,17 +670,17 @@ Moss_RandomStatus Moss_RandomNormal(
 ) {
     if (generator == nullptr || out_value == nullptr ||
         !std::isfinite(mean) || !std::isfinite(standard_deviation) || standard_deviation < 0.0)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     if (standard_deviation == 0.0) {
         *out_value = mean;
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     }
 
     if (generator->has_normal_spare != 0u) {
         generator->has_normal_spare = 0u;
         *out_value = mean + standard_deviation * generator->normal_spare;
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     }
 
     double u1 = 0.0;
@@ -696,7 +696,7 @@ Moss_RandomStatus Moss_RandomNormal(
     generator->normal_spare = z1;
     generator->has_normal_spare = 1u;
     *out_value = mean + standard_deviation * z0;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomExponential(
@@ -706,10 +706,10 @@ Moss_RandomStatus Moss_RandomExponential(
 ) {
     if (generator == nullptr || out_value == nullptr ||
         !std::isfinite(rate) || rate <= 0.0)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     const double unit = unit_double(generator);
     *out_value = -std::log1p(-unit) / rate;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomWeightedIndex(
@@ -719,18 +719,18 @@ Moss_RandomStatus Moss_RandomWeightedIndex(
     size_t* out_index
 ) {
     if (generator == nullptr || weights == nullptr || out_index == nullptr || count == 0u)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     double total = 0.0;
     for (size_t i = 0u; i < count; ++i) {
         if (!std::isfinite(weights[i]) || weights[i] < 0.0)
-            return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+            return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
         total += weights[i];
         if (!std::isfinite(total))
-            return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+            return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     }
     if (total <= 0.0)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     const double selection = unit_double(generator) * total;
     double cumulative = 0.0;
@@ -738,12 +738,12 @@ Moss_RandomStatus Moss_RandomWeightedIndex(
         cumulative += weights[i];
         if (selection < cumulative) {
             *out_index = i;
-            return MOSS_RANDOM_STATUS_OK;
+            return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
         }
     }
 
     *out_index = count - 1u;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomChooseIndex(
@@ -752,11 +752,11 @@ Moss_RandomStatus Moss_RandomChooseIndex(
     size_t* out_index
 ) {
     if (generator == nullptr || out_index == nullptr || count == 0u)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     if (count > static_cast<size_t>((std::numeric_limits<uint64_t>::max)()))
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     *out_index = static_cast<size_t>(uniform_below(generator, static_cast<uint64_t>(count)));
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 Moss_RandomStatus Moss_RandomShuffle(
@@ -766,17 +766,17 @@ Moss_RandomStatus Moss_RandomShuffle(
     size_t element_size
 ) {
     if (generator == nullptr)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
     if (count <= 1u)
-        return MOSS_RANDOM_STATUS_OK;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
     if (elements == nullptr || element_size == 0u ||
         count > (std::numeric_limits<size_t>::max)() / element_size)
-        return MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_INVALID_ARGUMENT;
 
     unsigned char* bytes = static_cast<unsigned char*>(elements);
     unsigned char* temporary = new (std::nothrow) unsigned char[element_size];
     if (temporary == nullptr)
-        return MOSS_RANDOM_STATUS_OUT_OF_MEMORY;
+        return Moss_RandomStatus::MOSS_RANDOM_STATUS_OUT_OF_MEMORY;
 
     for (size_t i = count; i > 1u; --i) {
         const size_t selected = static_cast<size_t>(uniform_below(generator, static_cast<uint64_t>(i)));
@@ -790,7 +790,7 @@ Moss_RandomStatus Moss_RandomShuffle(
     }
 
     delete[] temporary;
-    return MOSS_RANDOM_STATUS_OK;
+    return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
 } /* extern "C" */

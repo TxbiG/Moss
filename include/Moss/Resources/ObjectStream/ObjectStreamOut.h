@@ -6,8 +6,8 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStream.h>
 #include <Moss/Core/RTTI.h>
-#include <Moss/Resources/TMap.h>
-#include <Moss/Resources/TSet.h>
+#include <Moss/Variants/TMap.h>
+#include <Moss/Variants/TSet.h>
 
 MOSS_SUPPRESS_WARNINGS_STD_BEGIN
 #include <fstream>

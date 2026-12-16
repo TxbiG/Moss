@@ -8,13 +8,9 @@
 
 MOSS_SUPPRESS_WARNINGS_END
 
-ObjectStreamTextIn::ObjectStreamTextIn(istream &inStream) :
-	ObjectStreamIn(inStream)
-{
-}
+ObjectStreamTextIn::ObjectStreamTextIn(istream &inStream) : ObjectStreamIn(inStream) { }
 
-bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType)
-{
+bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType) {
 	String token;
 	if (ReadWord(token))
 	{
@@ -30,15 +26,15 @@ bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType)
 		else if (token == "array")
 			outType = EOSDataType::Array;
 		else if (token == "uint8_t")
-			outType = EOSDataType::T_uint8;
+			outType = EOSDataType::T_uint8_t;
 		else if (token == "uint16")
-			outType = EOSDataType::T_uint16;
+			outType = EOSDataType::T_uint16_t;
 		else if (token == "int")
 			outType = EOSDataType::T_int;
 		else if (token == "uint32_t")
-			outType = EOSDataType::T_uint32;
+			outType = EOSDataType::T_uint32_t;
 		else if (token == "uint64_t")
-			outType = EOSDataType::T_uint64;
+			outType = EOSDataType::T_uint64_t;
 		else if (token == "float")
 			outType = EOSDataType::T_float;
 		else if (token == "double")
@@ -67,9 +63,8 @@ bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType)
 			outType = EOSDataType::T_Mat44;
 		else if (token == "dmat44")
 			outType = EOSDataType::T_DMat44;
-		else
-		{
-			Trace("ObjectStreamTextIn: Found unknown data type.");
+		else {
+			MOSS_TRACE("ObjectStreamTextIn: Found unknown data type.");
 			return false;
 		}
 		return true;
@@ -216,75 +211,75 @@ bool ObjectStreamTextIn::ReadPrimitiveData(String &outPrimitive)
 	// Read string and interpret special characters
 	String result;
 	bool escaped = false;
-	for (;;)
-	{
+	for (;;) {
 		if (!ReadChar(c))
 			break;
 
-		switch (c)
-		{
-		case '\n':
-		case '\t':
-			break;
+		switch (c) {
+			case '\n':
+				break;
+			case '\t':
+				break;
 
-		case '\\':
-			if (escaped)
-			{
-				result += '\\';
-				escaped = false;
-			}
-			else
-				escaped = true;
-			break;
+			case '\\':
+				if (escaped) {
+					result += '\\';
+					escaped = false;
+				}
+				else {
+					escaped = true;
+				}
+				break;
 
-		case 'n':
-			if (escaped)
-			{
-				result += '\n';
-				escaped = false;
-			}
-			else
-				result += 'n';
-			break;
+			case 'n':
+				if (escaped)
+				{
+					result += '\n';
+					escaped = false;
+				}
+				else {
+					result += 'n';
+				}
+				break;
 
-		case 't':
-			if (escaped)
-			{
-				result += '\t';
-				escaped = false;
-			}
-			else
-				result += 't';
-			break;
+			case 't':
+				if (escaped)
+				{
+					result += '\t';
+					escaped = false;
+				}
+				else {
+					result += 't';
+				}
+				break;
 
-		case '\"':
-			if (escaped)
-			{
-				result += '\"';
-				escaped = false;
-			}
-			else
-			{
-				// Found closing double quote
-				outPrimitive = result;
-				return true;
-			}
-			break;
+			case '\"':
+				if (escaped) {
+					result += '\"';
+					escaped = false;
+				}
+				else {
+					// Found closing double quote
+					outPrimitive = result;
+					return true;
+				}
+				break;
 
-		default:
-			if (escaped)
-				escaped = false;
-			else
-				result += c;
-			break;
+			default:
+				if (escaped) {
+					escaped = false;
+				}
+				else {
+					result += c;
+				}
+				break;
 		}
 	}
 
 	return false;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Float3 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Float3 &outPrimitive) {
 	float x, y, z;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z))
 		return false;
@@ -292,8 +287,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Float3 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Float4 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Float4 &outPrimitive) {
 	float x, y, z, w;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z) || !ReadPrimitiveData(w))
 		return false;
@@ -301,8 +295,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Float4 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Double3 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Double3 &outPrimitive) {
 	double x, y, z;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z))
 		return false;
@@ -310,8 +303,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Double3 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Vec3 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Vec3 &outPrimitive) {
 	float x, y, z;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z))
 		return false;
@@ -319,8 +311,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Vec3 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(DVec3 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(DVec3 &outPrimitive) {
 	double x, y, z;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z))
 		return false;
@@ -328,8 +319,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(DVec3 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Vec4 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Vec4 &outPrimitive) {
 	float x, y, z, w;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z) || !ReadPrimitiveData(w))
 		return false;
@@ -337,8 +327,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Vec4 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(UVec4 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(UVec4 &outPrimitive) {
 	uint32_t x, y, z, w;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z) || !ReadPrimitiveData(w))
 		return false;
@@ -346,8 +335,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(UVec4 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Quat &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Quat &outPrimitive) {
 	float x, y, z, w;
 	if (!ReadPrimitiveData(x) || !ReadPrimitiveData(y) || !ReadPrimitiveData(z) || !ReadPrimitiveData(w))
 		return false;
@@ -355,8 +343,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Quat &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(Mat44 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(Mat44 &outPrimitive) {
 	Vec4 c0, c1, c2, c3;
 	if (!ReadPrimitiveData(c0) || !ReadPrimitiveData(c1) || !ReadPrimitiveData(c2) || !ReadPrimitiveData(c3))
 		return false;
@@ -364,8 +351,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(Mat44 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(DMat44 &outPrimitive)
-{
+bool ObjectStreamTextIn::ReadPrimitiveData(DMat44 &outPrimitive) {
 	Vec4 c0, c1, c2;
 	DVec3 c3;
 	if (!ReadPrimitiveData(c0) || !ReadPrimitiveData(c1) || !ReadPrimitiveData(c2) || !ReadPrimitiveData(c3))
@@ -374,21 +360,18 @@ bool ObjectStreamTextIn::ReadPrimitiveData(DMat44 &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamTextIn::ReadChar(char &outChar)
-{
+bool ObjectStreamTextIn::ReadChar(char &outChar) {
 	mStream.get(outChar);
 	return !mStream.eof();
 }
 
-bool ObjectStreamTextIn::ReadWord(String &outWord)
-{
+bool ObjectStreamTextIn::ReadWord(String &outWord) {
 	outWord.clear();
 
 	char c;
 
 	// Skip whitespace
-	for (;;)
-	{
+	for (;;) {
 		if (!ReadChar(c))
 			return false;
 
@@ -397,8 +380,7 @@ bool ObjectStreamTextIn::ReadWord(String &outWord)
 	}
 
 	// Read word
-	for (;;)
-	{
+	for (;;) {
 		outWord += c;
 
 		if (!ReadChar(c))
@@ -412,5 +394,4 @@ bool ObjectStreamTextIn::ReadWord(String &outWord)
 }
 
 MOSS_SUPPRESS_WARNINGS_END
-
 #endif // MOSS_OBJECT_STREAM

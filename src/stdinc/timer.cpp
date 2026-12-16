@@ -61,10 +61,10 @@ struct TimerEntry {
     }
 };
 
-class TimerManager {
+class CallbackTimerManager {
 public:
-    static TimerManager& Instance() {
-        static TimerManager instance;
+    static CallbackTimerManager& Instance() {
+        static CallbackTimerManager instance;
         return instance;
     }
 
@@ -79,11 +79,7 @@ public:
         }
 
         auto now = SteadyClock::now();
-        auto fireTime = isNS
-            ? now + std::chrono::nanoseconds(interval)
-            : now + std::chrono::milliseconds(interval);
-
-        {
+        auto fireTime = isNS ? now + std::chrono::nanoseconds(interval) : now + std::chrono::milliseconds(interval); {
             std::lock_guard<std::mutex> lock(m_mutex);
             EnsureThreadStarted();
             m_activeIds.insert(id);
@@ -101,7 +97,7 @@ public:
         return m_activeIds.erase(id) > 0;
     }
 
-    ~TimerManager() {
+    ~CallbackTimerManager() {
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_shutdown = true;
@@ -113,12 +109,12 @@ public:
     }
 
 private:
-    TimerManager() = default;
+    CallbackTimerManager() = default;
 
     void EnsureThreadStarted() {
         if (!m_started) {
             m_started = true;
-            m_worker = std::thread(&TimerManager::WorkerLoop, this);
+            m_worker = std::thread(&CallbackTimerManager::WorkerLoop, this);
         }
     }
 
@@ -301,7 +297,8 @@ void Moss_DelayPreciseNS(uint64_t ns) {
 // ============================================================================
 // Callback Timers
 // ============================================================================
-Moss_TimerID Moss_AddTimerMS(uint32_t intervalMS, Moss_TimerCallback callback, void* userdata) { return TimerManager::Instance().AddTimer(intervalMS, false, callback, nullptr, userdata); }
-Moss_TimerID Moss_AddTimerNS(uint64_t intervalNS, Moss_NSTimerCallback callback, void* userdata) { return TimerManager::Instance().AddTimer(intervalNS, true, nullptr, callback, userdata); }
-bool Moss_RemoveTimer(Moss_TimerID id) { return TimerManager::Instance().RemoveTimer(id); }
+Moss_TimerID Moss_AddTimerMS(uint32_t intervalMS, Moss_TimerCallback callback, void* userdata) { return CallbackTimerManager::Instance().AddTimer(intervalMS, false, callback, nullptr, userdata); }
+Moss_TimerID Moss_AddTimerNS(uint64_t intervalNS, Moss_NSTimerCallback callback, void* userdata) { return CallbackTimerManager::Instance().AddTimer(intervalNS, true, nullptr, callback, userdata); }
+
+bool Moss_RemoveTimer(Moss_TimerID id) { return CallbackTimerManager::Instance().RemoveTimer(id); }
 
