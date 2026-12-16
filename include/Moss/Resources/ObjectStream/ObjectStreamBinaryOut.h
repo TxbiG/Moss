@@ -46,7 +46,7 @@ public:
 	virtual void				WritePrimitiveData(const DMat44 &inPrimitive) override;
 
 private:
-	using StringTable = UnorderedMap<String, uint32_t>;
+	using StringTable = TMap<String, uint32_t>;
 
 	StringTable					mStringTable;
 	uint32_t						mNextStringID = 0x80000000;

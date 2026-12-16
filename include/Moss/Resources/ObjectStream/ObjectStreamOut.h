@@ -6,8 +6,8 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStream.h>
 #include <Moss/Core/RTTI.h>
-#include <Moss/Core/TMap.h>
-#include <Moss/Core/TSet.h>
+#include <Moss/Resources/TMap.h>
+#include <Moss/Resources/TSet.h>
 
 MOSS_SUPPRESS_WARNINGS_STD_BEGIN
 #include <fstream>
@@ -84,7 +84,7 @@ private:
 		const RTTI *			mRTTI;
 	};
 
-	using IdentifierMap = UnorderedMap<const void *, ObjectInfo>;
+	using IdentifierMap = TMap<const void *, ObjectInfo>;
 	using ClassSet = UnorderedSet<const RTTI *>;
 	using ObjectQueue = TArray<const void *>;
 	using ClassQueue = TArray<const RTTI *>;

@@ -44,7 +44,7 @@ bool ObjectStreamIn::GetInfo(istream &inStream, EStreamType &outType, int &outVe
 		return true;
 	}
 
-	Trace("ObjectStreamIn: Not a valid object stream.");
+	MOSS_TRACE("ObjectStreamIn: Not a valid object stream.");
 	return false;
 }
 
@@ -66,9 +66,8 @@ ObjectStreamIn *ObjectStreamIn::Open(istream &inStream)
 			default:					MOSS_ASSERT(false);
 			}
 		}
-		else
-		{
-			Trace("ObjectStreamIn: Different version stream (%d.%02d, expected %d.%02d).", version, revision, sVersion, sRevision);
+		else {
+			MOSS_TRACE("ObjectStreamIn: Different version stream (%d.%02d, expected %d.%02d).", version, revision, sVersion, sRevision);
 		}
 	}
 
@@ -77,13 +76,12 @@ ObjectStreamIn *ObjectStreamIn::Open(istream &inStream)
 
 void *ObjectStreamIn::Read(const RTTI *inRTTI)
 {
-	using ObjectSet = UnorderedSet<void *>;
+	using ObjectSet = TSet<void*>;
 
 	// Read all information on the stream
 	void *main_object = nullptr;
 	bool continue_reading = true;
-	for (;;)
-	{
+	for (;;) {
 		// Get type of next operation
 		EOSDataType data_type;
 		if (!ReadDataType(data_type))
@@ -94,7 +92,7 @@ void *ObjectStreamIn::Read(const RTTI *inRTTI)
 			// Read type declaration
 			if (!ReadRTTI())
 			{
-				Trace("ObjectStreamIn: Fatal error while reading class description for class %s.", inRTTI->GetName());
+				MOSS_TRACE("ObjectStreamIn: Fatal error while reading class description for class %s.", inRTTI->GetName());
 				continue_reading = false;
 				break;
 			}
@@ -113,7 +111,7 @@ void *ObjectStreamIn::Read(const RTTI *inRTTI)
 				}
 				else
 				{
-					Trace("ObjectStreamIn: Main object of different type. Expected %s, but found %s.", inRTTI->GetName(), rtti->GetName());
+					MOSS_TRACE("ObjectStreamIn: Main object of different type. Expected %s, but found %s.", inRTTI->GetName(), rtti->GetName());
 					continue_reading = false;
 					break;
 				}
@@ -122,7 +120,7 @@ void *ObjectStreamIn::Read(const RTTI *inRTTI)
 		else
 		{
 			// Invalid or out of place token found
-			Trace("ObjectStreamIn: Invalid or out of place token found.");
+			MOSS_TRACE("ObjectStreamIn: Invalid or out of place token found.");
 			continue_reading = false;
 			break;
 		}
@@ -154,7 +152,7 @@ void *ObjectStreamIn::Read(const RTTI *inRTTI)
 			else
 			{
 				// Referenced object not found, set pointer to nullptr
-				Trace("ObjectStreamIn: Setting incorrect pointer to class of type %s to nullptr.", link.mRTTI->GetName());
+				MOSS_TRACE("ObjectStreamIn: Setting incorrect pointer to class of type %s to nullptr.", link.mRTTI->GetName());
 				*link.mPointer = nullptr;
 			}
 		}
@@ -169,7 +167,7 @@ void *ObjectStreamIn::Read(const RTTI *inRTTI)
 				ObjectSet::const_iterator k = referenced_objects.find(obj_info.mInstance);
 				if (k == referenced_objects.end())
 				{
-					Trace("ObjectStreamIn: Releasing unreferenced object of type %s.", obj_info.mRTTI->GetName());
+					MOSS_TRACE("ObjectStreamIn: Releasing unreferenced object of type %s.", obj_info.mRTTI->GetName());
 					obj_info.mRTTI->DestructObject(obj_info.mInstance);
 				}
 			}
@@ -233,7 +231,7 @@ void *ObjectStreamIn::ReadObject(const RTTI *& outRTTI)
 				{
 					// Skip this object
 					// TODO: This operation can fail, but there is no check yet
-					Trace("ObjectStreamIn: Found uncreatable object %s.", class_name.c_str());
+					MOSS_TRACE("ObjectStreamIn: Found uncreatable object %s.", class_name.c_str());
 					ReadClassData(class_desc, nullptr);
 				}
 			}
@@ -241,7 +239,7 @@ void *ObjectStreamIn::ReadObject(const RTTI *& outRTTI)
 		else
 		{
 			// TODO: This is a fatal error, but this function has no way of indicating this
-			Trace("ObjectStreamIn: Found object of unknown class %s.", class_name.c_str());
+			MOSS_TRACE("ObjectStreamIn: Found object of unknown class %s.", class_name.c_str());
 		}
 	}
 
@@ -258,7 +256,7 @@ bool ObjectStreamIn::ReadRTTI()
 	// Find class
 	const RTTI *rtti = Factory::sInstance->Find(class_name.c_str());
 	if (rtti == nullptr)
-		Trace("ObjectStreamIn: Unknown class: \"%s\".", class_name.c_str());
+		MOSS_TRACE("ObjectStreamIn: Unknown class: \"%s\".", class_name.c_str());
 
 	// Insert class description
 	ClassDescription &class_desc = mClassDescriptionMap.try_emplace(class_name, rtti).first->second;
@@ -460,10 +458,9 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 				for (; count > 0 && continue_reading; --count)
 					continue_reading = ReadClassData(i->second, nullptr);
 			}
-			else
-			{
+			else {
 				continue_reading = false;
-				Trace("ObjectStreamIn: Found instance of unknown class %s.", inClassName);
+				MOSS_TRACE("ObjectStreamIn: Found instance of unknown class %s.", inClassName);
 			}
 		}
 		else
@@ -488,7 +485,7 @@ bool ObjectStreamIn::SkipAttributeData(int inArrayDepth, EOSDataType inDataType,
 
 				case EOSDataType::T_uint16:
 					{
-						uint16 temporary;
+						uint16_t temporary;
 						continue_reading = ReadPrimitiveData(temporary);
 						break;
 					}

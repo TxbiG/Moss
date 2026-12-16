@@ -7,6 +7,7 @@
 #include <Moss/Core/Reference.h>
 #include <Moss/Core/Result.h>
 #include <Moss/Core/StreamUtils.h>
+#include <Moss/Variants/TArray.h>
 
 MOSS_SUPPRESS_WARNINGS_END
 

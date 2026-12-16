@@ -65,7 +65,7 @@ struct Job {
     }
 };
 
-struct Result {
+struct HttpResult {
     E error = E::ENET_HTTP_OK;
     int status = 0;
     std::vector<HeaderKV> headers;
@@ -347,7 +347,7 @@ bool resolve_location(const Url& base, const std::string& loc, std::string& out)
 
 bool is_redirect_status(int s) { return s == 301 || s == 302 || s == 303 || s == 307 || s == 308; }
 
-void run_once(const Job& job, const std::atomic<bool>* cancel, Result& res) {
+void run_once(const Job& job, const std::atomic<bool>* cancel, HttpResult& res) {
     uint64_t deadline = now_ms() + job.timeoutMs;
     std::string curUrl = job.url;
     ENetHttpMethod method = job.method;
@@ -438,7 +438,7 @@ bool method_idempotent(ENetHttpMethod m) {
     return m == ENetHttpMethod::ENET_HTTP_GET || m == ENetHttpMethod::ENET_HTTP_HEAD || m == ENetHttpMethod::ENET_HTTP_PUT || m == ENetHttpMethod::ENET_HTTP_DELETE;
 }
 
-bool should_retry(const Job& job, const Result& res, uint32_t attempt) {
+bool should_retry(const Job& job, const HttpResult& res, uint32_t attempt) {
     if (job.hasSink || attempt > job.maxRetries) return false;
     bool safe = method_idempotent(job.method);
     if (!safe) for (const HeaderKV& h : job.headers) if (ci_equals(h.name, "idempotency-key")) safe = true;   // server de-duplicates it
@@ -450,9 +450,9 @@ bool should_retry(const Job& job, const Result& res, uint32_t attempt) {
     }
 }
 
-void perform(const Job& job, const std::atomic<bool>* cancel, Result& res) {
+void perform(const Job& job, const std::atomic<bool>* cancel, HttpResult& res) {
     for (uint32_t attempt = 1;; ++attempt) {
-        res = Result();
+        res = HttpResult();
         res.attempts = attempt;
         if (cancel && cancel->load()) { res.error = E::ENET_HTTP_ERR_CANCELED; return; }
         run_once(job, cancel, res);
@@ -463,7 +463,7 @@ void perform(const Job& job, const std::atomic<bool>* cancel, Result& res) {
         delay = std::max<uint64_t>(delay, res.retryAfterMs);
         delay = std::min<uint64_t>(delay, 30000);
         uint32_t attempts = res.attempts;
-        if (!sleep_cancelable((uint32_t) delay, cancel)) { res = Result(); res.attempts = attempts; res.error = E::ENET_HTTP_ERR_CANCELED; return; }
+        if (!sleep_cancelable((uint32_t) delay, cancel)) { res = HttpResult(); res.attempts = attempts; res.error = E::ENET_HTTP_ERR_CANCELED; return; }
     }
 }
 
@@ -514,7 +514,7 @@ struct ENetHttpRequest {
     std::atomic<int> refs{2};                       // one for the caller's handle, one for the pipeline
     std::atomic<bool> cancel{false}, released{false};
     Job job;
-    Result res;
+    HttpResult res;
     ENetHttpResponseCallback cb = nullptr;
     void* user = nullptr;
 
@@ -522,7 +522,7 @@ struct ENetHttpRequest {
     bool isDownload = false;
     std::string dlUrl, dlDest, dlSha;
     uint64_t dlExpectedSize = 0;
-    ENetHttpDownloadResult dlRes{};
+    ENetHttpDownloadHttpResult dlRes{};
     ENetHttpProgressCallback progress = nullptr;
     ENetHttpDownloadCallback doneCb = nullptr;
     std::atomic<uint64_t> bytesDone{0}, bytesTotal{0};
@@ -589,7 +589,7 @@ void live_remove(ENetHttpRequest* r) {
     g_pool->live.erase(r);
 }
 
-void fill_response(ENetHttpResponse* out, const Result& res, std::vector<ENetHttpHeader>& hv, bool sinkUsed) {
+void fill_response(ENetHttpResponse* out, const HttpResult& res, std::vector<ENetHttpHeader>& hv, bool sinkUsed) {
     hv.clear();
     for (const HeaderKV& kv : res.headers) hv.push_back({kv.name.c_str(), kv.value.c_str()});
     out->http_status = res.status;
@@ -689,7 +689,7 @@ void enet_http_request_desc_init(ENetHttpRequestDesc* d, ENetHttpMethod method, 
 // public API: requests
 // ------------------------------------------------------------------
 static void run_request(ENetHttpRequest* req) {
-    if (req->cancel.load()) { req->res = Result(); req->res.error = E::ENET_HTTP_ERR_CANCELED; req->res.attempts = 0; }
+    if (req->cancel.load()) { req->res = HttpResult(); req->res.error = E::ENET_HTTP_ERR_CANCELED; req->res.attempts = 0; }
     else perform(req->job, &req->cancel, req->res);
     live_remove(req);
     post_main([req](bool deliver) {
@@ -735,7 +735,7 @@ ENetHttpError enet_http_perform(const ENetHttpRequestDesc* desc, ENetHttpRespons
     Job job;
     E e = make_job(desc, job);
     if (e != E::ENET_HTTP_OK) { out->error = e; return e; }
-    struct Owner { Result res; std::vector<ENetHttpHeader> hv; };
+    struct Owner { HttpResult res; std::vector<ENetHttpHeader> hv; };
     Owner* o = new Owner();
     std::atomic<bool> never{false};
     perform(job, &never, o->res);
@@ -746,7 +746,7 @@ ENetHttpError enet_http_perform(const ENetHttpRequestDesc* desc, ENetHttpRespons
 
 void enet_http_response_free(ENetHttpResponse* r) {
     if (!r) return;
-    struct Owner { Result res; std::vector<ENetHttpHeader> hv; };
+    struct Owner { HttpResult res; std::vector<ENetHttpHeader> hv; };
     delete (Owner*) r->internal_;
     memset(r, 0, sizeof(*r));
 }
@@ -958,7 +958,7 @@ int dl_on_data(void* user, const uint8_t* data, size_t len) {
 }
 
 void run_download(ENetHttpRequest* req) {
-    ENetHttpDownloadResult& out = req->dlRes;
+    ENetHttpDownloadHttpResult& out = req->dlRes;
     memset(&out, 0, sizeof(out));
     uint8_t expect[32];
     bool haveHash = !req->dlSha.empty() && parse_hex_sha256(req->dlSha, expect);
@@ -971,7 +971,7 @@ void run_download(ENetHttpRequest* req) {
         c.part = part;
         c.expectedSize = req->dlExpectedSize;
         enet_sha256_init(&c.hash);
-        if (pass == 0 && haveHash) c.offset = hash_existing(part, &c.hash);     // resume only when the result can be verified
+        if (pass == 0 && haveHash) c.offset = hash_existing(part, &c.hash);     // resume only when the Httpresult can be verified
         else remove_file(part);
         c.total = c.offset;
 
@@ -982,7 +982,7 @@ void run_download(ENetHttpRequest* req) {
         std::string range;
         if (c.offset > 0) { range = "bytes=" + std::to_string(c.offset) + "-"; job.headers.push_back({"Range", range}); }
 
-        Result res;
+        HttpResult res;
         perform(job, &req->cancel, res);
         if (c.file) { if (fclose(c.file) != 0) c.ioFail = true; c.file = nullptr; }
         out.http_status = res.status;

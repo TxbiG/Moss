@@ -7,7 +7,7 @@
 #include <Moss/Resources/ObjectStream/ObjectStreamTextOut.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryOut.h>
 #include <Moss/Resources/ObjectStream/TypeDeclarations.h>
-#include <Moss/Variants/TMap.h>
+#include <Moss/Resources/TMap.h>
 
 #ifdef MOSS_OBJECT_STREAM
 

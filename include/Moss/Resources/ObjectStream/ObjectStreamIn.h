@@ -19,11 +19,9 @@ MOSS_SUPPRESS_WARNINGS_END
 
 /// ObjectStreamIn contains all logic for reading an object from disk. It is the base
 /// class for the text and binary input streams (ObjectStreamTextIn and ObjectStreamBinaryIn).
-class MOSS_API ObjectStreamIn : public IObjectStreamIn
-{
+class MOSS_API ObjectStreamIn : public IObjectStreamIn {
 private:
 	struct ClassDescription;
-
 public:
 	/// Main function to read an object from a stream
 	template <class T>
@@ -135,8 +133,8 @@ private:
 		const RTTI *			mRTTI;
 	};
 
-	using IdentifierMap = UnorderedMap<Identifier, ObjectInfo>;
-	using ClassDescriptionMap = UnorderedMap<String, ClassDescription>;
+	using IdentifierMap = TMap<Identifier, ObjectInfo>;
+	using ClassDescriptionMap = TMap<String, ClassDescription>;
 
 	ClassDescriptionMap			mClassDescriptionMap;
 	IdentifierMap				mIdentifierMap;											///< Links identifier to an object pointer

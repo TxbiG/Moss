@@ -71,6 +71,15 @@ struct AudioStream {
 
     AudioStreamCallback callback = nullptr;
     void* callbackUser = nullptr;
+
+    AudioStream() = default;
+    AudioStream(Wav& WavFile, float volume, float pitch, bool loop);
+    ~AudioStream();
+
+    void setPan(float pan);
+    void setVolume(float volume);
+    void setPitch(float pitch);
+    void setLooping(bool loop);
 };
 
 struct AudioStream2D {

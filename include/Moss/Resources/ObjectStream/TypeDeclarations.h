@@ -5,7 +5,7 @@
 #pragma once
 
 #include <Moss/Resources/ObjectStream/SerializableObject.h>
-#include <Moss/Core/Color.h>
+#include <Moss/Variants/Color.h>
 #include <Moss/Geometry/AABB3.h>
 #include <Moss/Geometry/Triangle.h>
 #include <Moss/Geometry/IndexedTriangle.h>

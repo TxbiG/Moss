@@ -1412,7 +1412,7 @@ typedef struct Moss_RandomGenerator Moss_RandomGenerator;
 #define MOSS_RANDOM_STATE_VERSION 1u
 #define MOSS_RANDOM_STATE_WORD_COUNT 8u
 
-typedef struct Moss_RandomState {
+struct Moss_RandomState {
     uint32_t version;
     uint32_t algorithm;
     uint64_t words[MOSS_RANDOM_STATE_WORD_COUNT];
@@ -1424,10 +1424,10 @@ typedef struct Moss_RandomState {
 /* Optional physical/hardware TRNG integration supplied by the application. */
 typedef Moss_RandomStatus (*Moss_RandomTrueProviderFn)(void* user_data, void* destination, size_t size);
 
-typedef struct Moss_RandomTrueProvider {
+struct Moss_RandomTrueProvider {
     Moss_RandomTrueProviderFn fill_bytes;
     void* user_data;
-} Moss_RandomTrueProvider;
+};
 
 
 using Moss_TimerID = uint32_t;
@@ -2170,6 +2170,19 @@ MOSS_INLINE vfloat32m1_t RVVSumElementsFloat32x4(vfloat32m1_t inV) {
 	return sum;
 }
 #endif //MOSS_USE_RVV
+
+
+#if defined(MOSS_COMPILER_MSVC)
+    #include <intrin.h>
+    #define MOSS_CPU_PAUSE() _mm_pause()
+#elif defined(__x86_64__) || defined(__i386__)
+    #include <immintrin.h>
+    #define MOSS_CPU_PAUSE() _mm_pause()
+#elif defined(__aarch64__) || defined(__arm__)
+    #define MOSS_CPU_PAUSE() __asm__ __volatile__("yield" ::: "memory")
+#else
+    #define MOSS_CPU_PAUSE() std::this_thread::yield()
+#endif
 
 /* -------------------------------------------------------------------------- */
 /* Entropy, true-random providers, and cryptographically secure random bytes.  */

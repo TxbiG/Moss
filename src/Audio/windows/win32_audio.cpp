@@ -45,7 +45,8 @@ Vec3* g_activeListenerVelocity3D;
 
 void SetAudioListener2D(Vec2* position) { g_activeListener2D = position; }
 void SetAudioListener3D(Vec3* position) { g_activeListener3D = position; }
-void SetAudioListenerVelocity3D(Float3* velocity) { g_activeListenerVelocity3D = velocity; }
+void SetAudioListenerVelocity3D(Vec3* velocity) { g_activeListenerVelocity3D = velocity; }
+
 
 // Helpers
 static AudioSpec_t WaveFormatToSpec(const WAVEFORMATEX *fmt) {
@@ -341,15 +342,16 @@ void Moss_Terminate_Audio() {
 
 
 // ====================================================================================
-AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop) : wav(WavFile), volume(volume), pitch(pitch), loop(loop)  {
+AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop) : wav(&WavFile), volume(volume), pitch(pitch), loop(loop) {
     WAVEFORMATEX wfx = {};
-    wfx.wFormatTag = wav.audioFormat;        // e.g., WAVE_FORMAT_PCM = 1
-    wfx.nChannels = wav.numChannels;         // number of audio channels
-    wfx.nSamplesPerSec = wav.sampleRate;     // samples per second (Hz)
-    wfx.nAvgBytesPerSec = wav.byteRate;      // byte rate = SampleRate * NumChannels * BitsPerSample/8
-    wfx.nBlockAlign = wav.blockAlign;        // NumChannels * BitsPerSample/8
-    wfx.wBitsPerSample = wav.bitsPerSample;  // bits per sample
-    wfx.cbSize = 0;                          // usually 0 for PCM
+    wfx.wFormatTag = wav->audioFormat;
+    wfx.nChannels = wav->numChannels;
+    wfx.nSamplesPerSec = wav->sampleRate;
+    wfx.nAvgBytesPerSec = wav->byteRate;
+    wfx.nBlockAlign = wav->blockAlign;
+    wfx.wBitsPerSample = wav->bitsPerSample;
+    wfx.cbSize = 0;
+
     HRESULT hr = g_xaudio2->CreateSourceVoice(&sourceVoice, &wfx, 0, XAUDIO2_DEFAULT_FREQ_RATIO, nullptr, nullptr, nullptr);
     if (FAILED(hr)) {
         MOSS_ERROR("CreateSourceVoice failed: 0x%08X", hr);
@@ -357,10 +359,9 @@ AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop) : w
         return;
     }
 
-
     XAUDIO2_BUFFER buffer = {};
-    buffer.AudioBytes = wav.dataChunkSize;
-    buffer.pAudioData = reinterpret_cast<BYTE*>(wav.dataBegin);
+    buffer.AudioBytes = wav->dataChunkSize;
+    buffer.pAudioData = reinterpret_cast<BYTE*>(wav->dataBegin);
     buffer.Flags = XAUDIO2_END_OF_STREAM;
 
     sourceVoice->SubmitSourceBuffer(&buffer);
@@ -393,8 +394,8 @@ void AudioStream::setPan(float pan) {
 void AudioStream::setVolume(float volume) {
     this->volume = volume;
     if (sourceVoice) {
-        float volumes[MOSS_MAXCHANNELS] = {};
-        for (int i = 0; i < MOSS_MAXCHANNELS; ++i) { volumes[i] = volume; }
+        float volumes[MAX_CHANNELS] = {};
+        for (int i = 0; i < MAX_CHANNELS; ++i) { volumes[i] = volume; }
         sourceVoice->SetVolume(volume);
     }
 }
@@ -522,8 +523,6 @@ Moss_AudioSource* Moss_AudioLoadWav() { }
 Moss_AudioSource* Moss_AudioLoadOgg(const char* filename, AudioLoadType type) { }
 
 Moss_AudioSource* Moss_AudioLoadMP3(const char* filename) { }
-
-Moss_AudioSource* Moss_AudioCaptureMicrophone(Microphone* mic) { }
 
 // Effects
 
@@ -1051,11 +1050,6 @@ Moss_AudioSource* Moss_AudioCaptureMossMicrophone(Moss_Microphone* sourceMic) {
     source->read = Moss_AudioSourceReadMossMicrophone;
     source->destroy = Moss_AudioSourceDestroyMossMicrophone;
     return source;
-}
-
-Moss_AudioSource* Moss_AudioCaptureMicrophone(Microphone* legacyMic) {
-    (void)legacyMic;
-    return Moss_AudioCaptureMossMicrophone(&mic);
 }
 
 // Effects

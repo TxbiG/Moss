@@ -8,7 +8,6 @@ It provides a flexible architecture for rendering, physics, audio, input, networ
 > **Status:** Active development
 
 ## Overview
-
 Moss Framework is designed to be a **low-level, extensible foundation for games and simulation development**.
 It aims to give developers control over performance-critical systems while maintaining portability across major platforms.
 
@@ -25,7 +24,6 @@ The framework supports modern graphics APIs and is structured for scalability fr
 - Navigation support for 2D and 3D.
 
 ## Documentation
-
 Comprehensive documentation is available in the [`docs/`](docs/README.md) directory:
 
 * Architecture overview
@@ -50,7 +48,7 @@ Comprehensive documentation is available in the [`docs/`](docs/README.md) direct
   - NEON and FP16. 
   - ARM32 can be built without any special CPU extensions.
 - Other Architectures
-  - RISC-V64/LoongArch64/PowerPC64LE support
+  - RISC-V64, LoongArch64, PowerPC64LE support
 
 ---
 
@@ -59,14 +57,15 @@ Comprehensive documentation is available in the [`docs/`](docs/README.md) direct
 - [C# - MossSharp](https://github.com/TxbiG/MossSharp)
 - [Rust - MossRS](https://github.com/TxbiG/MossRS)
 - [Java - JavaMoss](https://github.com/TxbiG/JavaMoss)
-- [JavaScript - MossJS](https://github.com/TxbiG/MossJS)
 - [Lua - LuaMoss](https://github.com/TxbiG/LuaMoss)
 - [Python - PyMoss](https://github.com/TxbiG/PyMoss)
+- [JavaScript - MossJS](https://github.com/TxbiG/MossJS)
 
 # Integrations in other engines
 - [MossUnreal](https://github.com/TxbiG/MossUnreal)
 - [MossUnity](https://github.com/TxbiG/MossUnity)
 - [MossGodot](https://github.com/TxbiG/MossGodot)
+- [MossEngine](https://github.com/TxbiG/MossEngine)
 
 ## Compiling
 - CMake 3.20 or newer.
