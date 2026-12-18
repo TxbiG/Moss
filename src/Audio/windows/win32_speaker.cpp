@@ -22,8 +22,8 @@ static std::vector<Moss_SpeakerDevice> g_SpeakerDevices;
 static int g_CurrentSpeakerID = -1;
 extern IXAudio2* g_xaudio2;
 extern IXAudio2MasteringVoice* g_masteringVoice;
-extern IXAudio2SourceVoice* g_SourceVoice;
 extern bool g_SpeakerPaused;
+extern std::vector<AudioStream*> g_activeStreams;
 
 // -----------------------------
 // Basic speaker functions
@@ -33,32 +33,53 @@ bool Moss_IsSpeakerDeviceReady() {
 }
 
 bool Moss_AudioSpeakerOpen() {
-    if (!Moss_IsSpeakerDeviceReady()) return false;
+    HRESULT hr = S_OK;
 
-    HRESULT hr = XAudio2Create(&g_xaudio2, 0, XAUDIO2_DEFAULT_PROCESSOR);
-    if (FAILED(hr)) return false;
-
-    hr = g_xaudio2->CreateMasteringVoice(&g_masteringVoice);
-    if (FAILED(hr)) {
-        g_xaudio2->Release();
-        g_xaudio2 = nullptr;
+    if (!g_xaudio2) {
+        hr = XAudio2Create(&g_xaudio2, 0, XAUDIO2_DEFAULT_PROCESSOR);
+        if (FAILED(hr) || !g_xaudio2) {
+            g_xaudio2 = nullptr;
+            return false;
+        }
     }
+
+    if (!g_masteringVoice) {
+        hr = g_xaudio2->CreateMasteringVoice(&g_masteringVoice);
+        if (FAILED(hr) || !g_masteringVoice) {
+            g_masteringVoice = nullptr;
+            return false;
+        }
+    }
+
     return true;
 }
 
 void Moss_AudioSpeakerPause() {
-    if (g_SourceVoice) {
-        g_SourceVoice->Stop();
-        g_SourceVoice->FlushSourceBuffers();
-        g_SpeakerPaused = true;
+    if (g_SpeakerPaused) {
+        return;
     }
+
+    for (AudioStream* stream : g_activeStreams) {
+        if (stream && stream->sourceVoice && stream->playing) {
+            stream->sourceVoice->Stop(0, XAUDIO2_COMMIT_NOW);
+        }
+    }
+
+    g_SpeakerPaused = true;
 }
 
 void Moss_AudioSpeakerResume() {
-    if (g_SourceVoice && g_SpeakerPaused) {
-        g_SourceVoice->Start();
-        g_SpeakerPaused = false;
+    if (!g_SpeakerPaused) {
+        return;
     }
+
+    for (AudioStream* stream : g_activeStreams) {
+        if (stream && stream->sourceVoice && stream->playing) {
+            stream->sourceVoice->Start(0, XAUDIO2_COMMIT_NOW);
+        }
+    }
+
+    g_SpeakerPaused = false;
 }
 
 bool Moss_AudioSpeakerIsPaused() {

@@ -126,7 +126,7 @@ typedef struct {
 } MicSourceData;
 
 // Helpers
-uint32_t mic_read(Moss_AudioSource* src, float* out, uint32_t frames) {
+inline uint32_t mic_read(Moss_AudioSource* src, float* out, uint32_t frames) {
     MicSourceData* data = (MicSourceData*)src->userdata;
 
     uint32_t available =
@@ -142,7 +142,7 @@ uint32_t mic_read(Moss_AudioSource* src, float* out, uint32_t frames) {
     return to_copy;
 }
 
-void mic_callback(void* user, const void* input, size_t bytes) {
+inline void mic_callback(void* user, const void* input, size_t bytes) {
     MicSourceData* data = (MicSourceData*)user;
     const float* samples = (const float*)input;
 
@@ -194,7 +194,7 @@ Moss_Microphone* Moss_CreateMicrophone(Moss_MicrophoneCallback callback, void* u
 void Moss_RemoveMicrophone(Moss_Microphone* mic);
 
 
-void Audio_MixChannel(ChannelID id, float* buffer, uint32_t frames, uint32_t channels) {
+inline void Audio_MixChannel(ChannelID id, float* buffer, uint32_t frames, uint32_t channels) {
     AudioChannel* ch = Moss_AudioGetChannel(id);
     if (!ch || ch->muted) return;
 
@@ -220,7 +220,7 @@ void Moss_EnumerateSpeakers();
 static uint32_t ReadU32LE(const uint8_t* data) { return data[0] | (data[1] << 8) | (data[2] << 16) | (data[3] << 24); }
 static uint16_t ReadU16LE(const uint8_t* data) { return data[0] | (data[1] << 8); }
 
-Wav* CreateWav(const char* path) {
+inline Wav* CreateWav(const char* path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) return nullptr;
 
@@ -272,7 +272,7 @@ inline void RemoveWav(Wav* wav) { if (wav) { delete[] wav->dataBegin; delete wav
 
 
 // This is used to help build the pan Matrix
-std::vector<float> AudioPan(int channels, float pan) {
+inline std::vector<float> AudioPan(int channels, float pan) {
     pan = std::clamp(pan, -1.f, 1.f);
     std::vector<float> gains(channels, 0.f);
 
@@ -334,7 +334,7 @@ std::vector<float> AudioPan(int channels, float pan) {
 }
 
 // This is used to help add a 3D audio effect
-float DopplerPitch(const Vec3& listenerPos, const Vec3& listenerVel,const Vec3& sourcePos,const Vec3& sourceVel,float speedOfSound = 343.0f, float dopplerFactor = 1.0f) {
+inline float DopplerPitch(const Vec3& listenerPos, const Vec3& listenerVel,const Vec3& sourcePos,const Vec3& sourceVel,float speedOfSound = 343.0f, float dopplerFactor = 1.0f) {
     Vec3 relativePos = sourcePos - listenerPos;
     Vec3 relativeDir = (sourcePos - listenerPos).Normalized();
 
@@ -704,7 +704,7 @@ static AudioEffectProcess AudioEffect_GetProcess(AudioEffectType type) {
 // ============================
 // Public helpers
 // ============================
-AudioEffect* AudioEffect_Create(AudioEffectType type) {
+inline AudioEffect* AudioEffect_Create(AudioEffectType type) {
     AudioEffect* fx = (AudioEffect*)malloc(sizeof(AudioEffect));
     if (!fx) return NULL;
 
@@ -716,7 +716,7 @@ AudioEffect* AudioEffect_Create(AudioEffectType type) {
     return fx;
 }
 
-void AudioEffect_Destroy(AudioEffect* fx) {
+inline void AudioEffect_Destroy(AudioEffect* fx) {
     if (!fx) return;
 
     if (fx->state) {
@@ -738,7 +738,7 @@ void AudioEffect_Destroy(AudioEffect* fx) {
 // ============================
 // Parameter API
 // ============================
-void Moss_AudioEffectSetParameter(AudioEffect* fx, const char* paramName, float value) {
+inline void Moss_AudioEffectSetParameter(AudioEffect* fx, const char* paramName, float value) {
     if (!fx || !fx->state || !paramName) return;
 
     switch(fx->type) {

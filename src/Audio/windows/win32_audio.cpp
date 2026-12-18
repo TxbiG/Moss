@@ -1,8 +1,7 @@
 // win32_audio.cpp
 
+#include <initguid.h>       // Must precede Windows COM interface headers.
 #include "win32_audio.h"
-
-#include <initguid.h>       // This must be first
 #include <xaudio2.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
@@ -16,7 +15,7 @@
 #include <audiopolicy.h>
 #include <string>
 #include <new>
-#include <math.h>
+#include <cmath>
 #include <mmreg.h> // For WAVE_FORMAT_*, WAVEFORMATEXTENSIBLE
 #include <ksmedia.h> // For KSDATAFORMAT_SUBTYPE_*
 
@@ -24,14 +23,23 @@
 #pragma comment(lib, "mmdevapi.lib")
 #pragma comment(lib, "uuid.lib")
 
+// Shared Windows audio backend objects. Declared extern in win32_audio.h.
+IXAudio2* g_xaudio2 = nullptr;
+IXAudio2MasteringVoice* g_masteringVoice = nullptr;
+IMMDeviceEnumerator* g_deviceEnumerator = nullptr;
+IMMDevice* g_microphoneDevice = nullptr;
+IAudioClient* g_audioClient = nullptr;
+IAudioCaptureClient* g_captureClient = nullptr;
+bool g_SpeakerPaused = false;
+
 std::vector<AudioStream*> g_activeStreams;
 
-static AudioSpec_t g_outputSpec { AudioFormat::UNKNOWN, 0, 0 };
+static AudioSpec_t g_outputSpec{AudioFormat::UNKNOWN, 0, 0};
 
-Vec2* g_activeListener2D;
-Vec2* g_activeListenerVelocity2D;
-Vec3* g_activeListener3D;
-Vec3* g_activeListenerVelocity3D;
+Vec2* g_activeListener2D = nullptr;
+Vec2* g_activeListenerVelocity2D = nullptr;
+Vec3* g_activeListener3D = nullptr;
+Vec3* g_activeListenerVelocity3D = nullptr;
 
 /*              Reminder
 * IMMDeviceEnumerator: an interface in the Windows MMDevice API that provides methods for enumerating (listing) multimedia device resources, specifically audio endpoint devices
@@ -342,7 +350,16 @@ void Moss_Terminate_Audio() {
 
 
 // ====================================================================================
-AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop) : wav(&WavFile), volume(volume), pitch(pitch), loop(loop) {
+AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop)
+    : wav(&WavFile),
+      volume(std::clamp(volume, 0.0f, 1.0f)),
+      pitch(std::clamp(pitch, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_MAX_FREQ_RATIO)),
+      loop(loop) {
+    if (!g_xaudio2 || !wav || !wav->dataBegin || wav->numChannels == 0 ||
+        wav->sampleRate == 0 || wav->blockAlign == 0) {
+        return;
+    }
+
     WAVEFORMATEX wfx = {};
     wfx.wFormatTag = wav->audioFormat;
     wfx.nChannels = wav->numChannels;
@@ -363,46 +380,62 @@ AudioStream::AudioStream(Wav& WavFile, float volume, float pitch, bool loop) : w
     buffer.AudioBytes = wav->dataChunkSize;
     buffer.pAudioData = reinterpret_cast<BYTE*>(wav->dataBegin);
     buffer.Flags = XAUDIO2_END_OF_STREAM;
+    buffer.LoopCount = loop ? XAUDIO2_LOOP_INFINITE : 0;
 
-    sourceVoice->SubmitSourceBuffer(&buffer);
+    const HRESULT submitHr = sourceVoice->SubmitSourceBuffer(&buffer);
+    if (FAILED(submitHr)) {
+        MOSS_ERROR("SubmitSourceBuffer failed: 0x%08X", static_cast<unsigned int>(submitHr));
+        sourceVoice->DestroyVoice();
+        sourceVoice = nullptr;
+    }
 }
 
-AudioStream::~AudioStream() { if (sourceVoice) { sourceVoice->DestroyVoice(); sourceVoice = nullptr;} }
+AudioStream::~AudioStream() {
+    if (sourceVoice) {
+        sourceVoice->DestroyVoice();
+        sourceVoice = nullptr;
+    }
+}
 
 
 //HRESULT SetChannelVolumes( UINT32 Channels, const float* pVolumes, UINT32 OperationSet = XAUDIO2_COMMIT_NOW);
 
 void AudioStream::setPan(float pan) {
-    if (!sourceVoice) return;
+    if (!sourceVoice) {
+        return;
+    }
 
-    // Clamp pan to range [-1.0f, 1.0f]
-    pan = max(-1.0f, min(1.0f, pan));
+    pan = std::clamp(pan, -1.0f, 1.0f);
 
-    // Calculate stereo volumes
-    float leftVolume = 1.0f;
-    float rightVolume = 1.0f;
+    XAUDIO2_VOICE_DETAILS details{};
+    sourceVoice->GetVoiceDetails(&details);
+    if (details.InputChannels < 2) {
+        return;
+    }
 
-    if (pan < 0.0f) { { rightVolume = 1.0f + pan; }}        // pan = -1.0f → rightVolume = 0.0f
-    else if (pan > 0.0f) { { leftVolume = 1.0f - pan; }}    // pan = 1.0f → leftVolume = 0.0f
+    std::vector<float> volumes(details.InputChannels, 1.0f);
+    volumes[0] = pan > 0.0f ? 1.0f - pan : 1.0f;
+    volumes[1] = pan < 0.0f ? 1.0f + pan : 1.0f;
 
-    float volumes[2] = { leftVolume, rightVolume };
-    HRESULT hr = sourceVoice->SetChannelVolumes(2, volumes); // 2 = number of output channels
-
-    if (FAILED(hr)) { MOSS_ERROR("Failed to set channel volumes."); return; }
+    const HRESULT hr = sourceVoice->SetChannelVolumes(
+        details.InputChannels, volumes.data(), XAUDIO2_COMMIT_NOW);
+    if (FAILED(hr)) {
+        MOSS_ERROR("SetChannelVolumes failed: 0x%08X", static_cast<unsigned int>(hr));
+    }
 }
 
 void AudioStream::setVolume(float volume) {
-    this->volume = volume;
+    this->volume = std::clamp(volume, 0.0f, 1.0f);
     if (sourceVoice) {
-        float volumes[MAX_CHANNELS] = {};
-        for (int i = 0; i < MAX_CHANNELS; ++i) { volumes[i] = volume; }
-        sourceVoice->SetVolume(volume);
+        sourceVoice->SetVolume(this->volume, XAUDIO2_COMMIT_NOW);
     }
 }
 
 void AudioStream::setPitch(float pitch) {
-    this->pitch = pitch;
-    if (sourceVoice) { sourceVoice->SetFrequencyRatio(pitch); }
+    this->pitch = std::clamp(pitch, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_MAX_FREQ_RATIO);
+    if (sourceVoice) {
+        sourceVoice->SetFrequencyRatio(this->pitch, XAUDIO2_COMMIT_NOW);
+    }
 }
 
 void AudioStream::setLooping(bool loop) { this->loop = loop; }
@@ -518,86 +551,372 @@ void Moss_AudioUpdate(float) {
 }
 
 
-Moss_AudioSource* Moss_AudioLoadWav() { }
+Moss_AudioSource* Moss_AudioLoadWav() {
+    // Legacy compatibility entry point: no filename is available.
+    return nullptr;
+}
 
-Moss_AudioSource* Moss_AudioLoadOgg(const char* filename, AudioLoadType type) { }
+Moss_AudioSource* Moss_AudioLoadWavFile(const char* filename) {
+    return Moss_AudioLoadWaveSourceShared(filename);
+}
 
-Moss_AudioSource* Moss_AudioLoadMP3(const char* filename) { }
+Moss_AudioSource* Moss_AudioLoadOgg(const char* filename, AudioLoadType type) {
+    return Moss_AudioDecodeWithRegisteredDecoderShared(
+        Moss_AudioEncodedFormat::OGG, filename, type);
+}
+
+Moss_AudioSource* Moss_AudioLoadMP3(const char* filename) {
+    return Moss_AudioDecodeWithRegisteredDecoderShared(
+        Moss_AudioEncodedFormat::MP3, filename, AudioLoadType::FULLY_LOADED);
+}
+
+bool Moss_AudioRegisterDecoder(
+    Moss_AudioEncodedFormat format,
+    Moss_AudioDecodeCallback callback,
+    void* userdata)
+{
+    return Moss_AudioRegisterDecoderShared(format, callback, userdata);
+}
+
+void Moss_AudioSourceDestroy(Moss_AudioSource* source) {
+    if (source && source->destroy) {
+        source->destroy(source);
+    }
+}
+
+// Audio-effect lifetime helpers. The shared DSP implementation supplies
+// AudioEffect_GetProcess and AudioEffect_AllocateState in audio_intern.h.
+static void Moss_Win32AudioEffectInitialise(AudioEffect* effect, AudioEffectType type) {
+    if (!effect) {
+        return;
+    }
+
+    effect->type = type;
+    effect->process = AudioEffect_GetProcess(type);
+    effect->state = AudioEffect_AllocateState(type);
+    effect->next = nullptr;
+}
+
+static void Moss_Win32AudioEffectReleaseState(AudioEffect* effect) {
+    if (!effect || !effect->state) {
+        return;
+    }
+
+    switch (effect->type) {
+        case AudioEffectType::DELAY:
+        case AudioEffectType::ECHO: {
+            DelayState* state = static_cast<DelayState*>(effect->state);
+            std::free(state->buffer);
+            break;
+        }
+        case AudioEffectType::REVERB: {
+            ReverbState* state = static_cast<ReverbState*>(effect->state);
+            for (uint32_t i = 0; i < 4; ++i) {
+                std::free(state->buffers[i]);
+            }
+            break;
+        }
+        case AudioEffectType::FLANGE: {
+            FlangeState* state = static_cast<FlangeState*>(effect->state);
+            std::free(state->buffer);
+            break;
+        }
+        default:
+            break;
+    }
+
+    std::free(effect->state);
+    effect->state = nullptr;
+    effect->process = nullptr;
+    effect->next = nullptr;
+}
 
 // Effects
+AudioEffect Moss_AudioCreateEffect(AudioEffectType type) {
+    AudioEffect effect{};
+    Moss_Win32AudioEffectInitialise(&effect, type);
+    return effect;
+}
 
-AudioEffect Moss_AudioCreateEffect(AudioEffectType type) { }
+void Moss_AudioCreateEffect(AudioEffect* effect, const char* paramName, float value) {
+    if (!effect || !paramName) {
+        return;
+    }
+    Moss_AudioEffectSetParameter(effect, paramName, value);
+}
 
-void Moss_AudioCreateEffect(AudioEffect* effect, const char* paramName, float value) { }
-
-void Moss_AudioRemoveEffect(AudioEffect* effect) { }
+void Moss_AudioRemoveEffect(AudioEffect* effect) {
+    Moss_Win32AudioEffectReleaseState(effect);
+}
 
 // Channel
+ChannelID Moss_AudioCreateChannel(ChannelID channel) {
+    if (channel == CHANNEL_INVALID) {
+        return CHANNEL_INVALID;
+    }
 
-ChannelID Moss_AudioCreateChannel(ChannelID channel) { }
-void Audio_RemoveChannel(ChannelID channel) { }
+    const auto existing = g_channels.find(channel);
+    if (existing != g_channels.end()) {
+        return channel;
+    }
 
-ChannelID Moss_AudioGetMasterChannel() { }
+    AudioChannel newChannel{};
+    newChannel.id = channel;
+    newChannel.parent = CHANNEL_INVALID;
+    newChannel.volume = 1.0f;
+    newChannel.muted = 0;
+    newChannel.effects = nullptr;
 
-void Moss_AudioSetChannelVolume(ChannelID channel, float volume) { }
+    g_channels.emplace(channel, newChannel);
+    return channel;
+}
 
-void Moss_AudioSetChannelMute(ChannelID channel, bool mute) { }
+void Audio_RemoveChannel(ChannelID channel) {
+    if (channel == CHANNEL_INVALID) {
+        return;
+    }
 
-void Moss_AudioAddChannelEffect(ChannelID channel, AudioEffect* effect) { }
+    const auto it = g_channels.find(channel);
+    if (it == g_channels.end()) {
+        return;
+    }
 
-void Moss_AudioRemoveChannelEffect(ChannelID channel, AudioEffect* effect) { }
+    AudioEffect* effect = it->second.effects;
+    while (effect) {
+        AudioEffect* next = effect->next;
+        Moss_Win32AudioEffectReleaseState(effect);
+        effect = next;
+    }
 
-void Moss_AudioRemoveAllChannelEffects(ChannelID channel) { }
+    g_channels.erase(it);
+}
 
+ChannelID Moss_AudioGetMasterChannel() {
+    return CHANNEL_INVALID;
+}
+
+void Moss_AudioSetChannelVolume(ChannelID channel, float volume) {
+    AudioChannel* audioChannel = Moss_AudioGetChannel(channel);
+    if (!audioChannel) {
+        return;
+    }
+
+    audioChannel->volume = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void Moss_AudioSetChannelMute(ChannelID channel, bool mute) {
+    AudioChannel* audioChannel = Moss_AudioGetChannel(channel);
+    if (!audioChannel) {
+        return;
+    }
+
+    audioChannel->muted = mute ? 1u : 0u;
+}
+
+void Moss_AudioAddChannelEffect(ChannelID channel, AudioEffect* effect) {
+    AudioChannel* audioChannel = Moss_AudioGetChannel(channel);
+    if (!audioChannel || !effect) {
+        return;
+    }
+
+    effect->next = nullptr;
+    if (!audioChannel->effects) {
+        audioChannel->effects = effect;
+        return;
+    }
+
+    AudioEffect* tail = audioChannel->effects;
+    while (tail->next) {
+        tail = tail->next;
+    }
+    tail->next = effect;
+}
+
+void Moss_AudioRemoveChannelEffect(ChannelID channel, AudioEffect* effect) {
+    AudioChannel* audioChannel = Moss_AudioGetChannel(channel);
+    if (!audioChannel || !effect) {
+        return;
+    }
+
+    AudioEffect** current = &audioChannel->effects;
+    while (*current) {
+        if (*current == effect) {
+            *current = effect->next;
+            effect->next = nullptr;
+            return;
+        }
+        current = &(*current)->next;
+    }
+}
+
+void Moss_AudioRemoveAllChannelEffects(ChannelID channel) {
+    AudioChannel* audioChannel = Moss_AudioGetChannel(channel);
+    if (!audioChannel) {
+        return;
+    }
+
+    AudioEffect* effect = audioChannel->effects;
+    audioChannel->effects = nullptr;
+
+    while (effect) {
+        AudioEffect* next = effect->next;
+        Moss_Win32AudioEffectReleaseState(effect);
+        effect = next;
+    }
+}
+
+static bool Moss_AudioSubmitWavBuffer(AudioStream* audiostream) {
+    if (!audiostream || !audiostream->sourceVoice || !audiostream->wav ||
+        !audiostream->wav->dataBegin || audiostream->wav->dataChunkSize == 0) {
+        return false;
+    }
+
+    XAUDIO2_BUFFER buffer{};
+    buffer.AudioBytes = audiostream->wav->dataChunkSize;
+    buffer.pAudioData = reinterpret_cast<const BYTE*>(audiostream->wav->dataBegin);
+    buffer.Flags = XAUDIO2_END_OF_STREAM;
+    buffer.LoopCount = audiostream->loop ? XAUDIO2_LOOP_INFINITE : 0;
+
+    const HRESULT hr = audiostream->sourceVoice->SubmitSourceBuffer(&buffer);
+    if (FAILED(hr)) {
+        MOSS_ERROR("SubmitSourceBuffer failed: 0x%08X", static_cast<unsigned int>(hr));
+        return false;
+    }
+    return true;
+}
 
 AudioStream* Moss_AudioStreamCreate() {
-    auto* stream = new AudioStream{};
+    AudioStream* stream = new (std::nothrow) AudioStream{};
+    if (!stream) {
+        return nullptr;
+    }
+
     g_activeStreams.push_back(stream);
     return stream;
 }
 
-
 void Moss_AudioStreamPlay(AudioStream* audiostream) {
-    if (!s || !audiostream->sourceVoice || audiostream->playing) return;
-    audiostream->sourceVoice->SetVolume(audiostream->volume);
-    audiostream->sourceVoice->SetFrequencyRatio(audiostream->pitch);
-    audiostream->sourceVoice->Start();
+    if (!audiostream || !audiostream->sourceVoice || audiostream->playing) {
+        return;
+    }
+
+    XAUDIO2_VOICE_STATE state{};
+    audiostream->sourceVoice->GetState(&state, XAUDIO2_VOICE_NOSAMPLESPLAYED);
+
+    if (state.BuffersQueued == 0 && audiostream->wav) {
+        if (!Moss_AudioSubmitWavBuffer(audiostream)) {
+            return;
+        }
+    }
+
+    HRESULT hr = audiostream->sourceVoice->SetVolume(
+        std::clamp(audiostream->volume, 0.0f, 1.0f));
+    if (FAILED(hr)) {
+        MOSS_ERROR("SetVolume failed: 0x%08X", static_cast<unsigned int>(hr));
+        return;
+    }
+
+    hr = audiostream->sourceVoice->SetFrequencyRatio(
+        std::clamp(audiostream->pitch, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_MAX_FREQ_RATIO));
+    if (FAILED(hr)) {
+        MOSS_ERROR("SetFrequencyRatio failed: 0x%08X", static_cast<unsigned int>(hr));
+        return;
+    }
+
+    hr = audiostream->sourceVoice->Start(0, XAUDIO2_COMMIT_NOW);
+    if (FAILED(hr)) {
+        MOSS_ERROR("SourceVoice::Start failed: 0x%08X", static_cast<unsigned int>(hr));
+        return;
+    }
+
     audiostream->playing = true;
 }
 
 void Moss_AudioStreamStop(AudioStream* audiostream) {
-    if (!audiostream || !audiostream->sourceVoice) return;
+    if (!audiostream || !audiostream->sourceVoice) {
+        return;
+    }
 
-    audiostream->sourceVoice->Stop();
+    audiostream->sourceVoice->Stop(0, XAUDIO2_COMMIT_NOW);
     audiostream->sourceVoice->FlushSourceBuffers();
     audiostream->playing = false;
 
+    // Queue the WAV again so the next Play starts from the beginning.
     if (audiostream->wav) {
-        XAUDIO2_BUFFER buf{};
-        buf.AudioBytes = s->wav->dataChunkSize;
-        buf.pAudioData = (BYTE*)s->wav->dataBegin;
-        buf.Flags = XAUDIO2_END_OF_STREAM;
-        audiostream->sourceVoice->SubmitSourceBuffer(&buf);
+        Moss_AudioSubmitWavBuffer(audiostream);
     }
 }
 
+void Moss_AudioStreamSetVolume(AudioStream* audiostream, float volume) {
+    if (!audiostream) {
+        return;
+    }
 
-void Moss_AudioStreamSetVolume(AudioStream* audiostream, float volume) { 
-    if (!s) return;
-    audiostream->volume = volume;
-    if (audiostream->sourceVoice) audiostream->sourceVoice->SetVolume(volume);
+    audiostream->volume = std::clamp(volume, 0.0f, 1.0f);
+    if (audiostream->sourceVoice) {
+        const HRESULT hr = audiostream->sourceVoice->SetVolume(audiostream->volume);
+        if (FAILED(hr)) {
+            MOSS_ERROR("SetVolume failed: 0x%08X", static_cast<unsigned int>(hr));
+        }
+    }
 }
 
 void Moss_AudioStreamSetPitch(AudioStream* audiostream, float pitch) {
-    if (!s) return;
-    audiostream->pitch = pitch;
-    if (s->sourceVoice) s->sourceVoice->SetFrequencyRatio(pitch);
- }
+    if (!audiostream) {
+        return;
+    }
 
-void Moss_AudioStreamSetLoop(AudioStream* audiostream, bool loop) { if (audiostream) audiostream->loop = loop; }
+    audiostream->pitch = std::clamp(
+        pitch, XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_MAX_FREQ_RATIO);
+
+    if (audiostream->sourceVoice) {
+        const HRESULT hr = audiostream->sourceVoice->SetFrequencyRatio(audiostream->pitch);
+        if (FAILED(hr)) {
+            MOSS_ERROR("SetFrequencyRatio failed: 0x%08X", static_cast<unsigned int>(hr));
+        }
+    }
+}
+
+void Moss_AudioStreamSetPlaybackRate(AudioStream* audiostream, float rate) {
+    Moss_AudioStreamSetPitch(audiostream, rate);
+}
+
+void Moss_AudioStreamSetPan(AudioStream* audiostream, float pan) {
+    if (audiostream) {
+        audiostream->setPan(std::clamp(pan, -1.0f, 1.0f));
+    }
+}
+
+void Moss_AudioStreamSetLoop(AudioStream* audiostream, bool loop) {
+    if (!audiostream) {
+        return;
+    }
+
+    if (audiostream->loop == loop) {
+        return;
+    }
+
+    audiostream->loop = loop;
+
+    // Apply the new loop mode to the currently queued WAV buffer.
+    if (audiostream->sourceVoice && audiostream->wav) {
+        const bool wasPlaying = audiostream->playing;
+        audiostream->sourceVoice->Stop(0, XAUDIO2_COMMIT_NOW);
+        audiostream->sourceVoice->FlushSourceBuffers();
+        audiostream->playing = false;
+
+        if (Moss_AudioSubmitWavBuffer(audiostream) && wasPlaying) {
+            if (SUCCEEDED(audiostream->sourceVoice->Start(0, XAUDIO2_COMMIT_NOW))) {
+                audiostream->playing = true;
+            }
+        }
+    }
+}
 
 void Moss_AudioStreamRemove(AudioStream* audiostream) {
-    if (!audiostream) return;
+    if (!audiostream) {
+        return;
+    }
 
     Moss_AudioStreamStop(audiostream);
 
@@ -606,141 +925,418 @@ void Moss_AudioStreamRemove(AudioStream* audiostream) {
         audiostream->sourceVoice = nullptr;
     }
 
-    g_activeStreams.erase(std::remove(g_activeStreams.begin(), g_activeStreams.end(), s),g_activeStreams.end());
+    const auto it = std::remove(g_activeStreams.begin(), g_activeStreams.end(), audiostream);
+    g_activeStreams.erase(it, g_activeStreams.end());
 
     delete audiostream;
 }
 
+static float Moss_AudioDistanceGain(
+    float distance,
+    float maxDistance,
+    DistanceModel model)
+{
+    if (!std::isfinite(distance) || distance < 0.0f) {
+        return 0.0f;
+    }
 
-AudioStream2D* Moss_AudioStream2DCreate() { }
+    if (!std::isfinite(maxDistance) || maxDistance <= 0.0f) {
+        return distance <= 0.0f ? 1.0f : 0.0f;
+    }
 
-void Moss_AudioStream2DPlay(AudioStream2D* audiostream) { 
-    if (!g_activeListener2D || !audiostream->stream.sourceVoice) return;
-    Float2 diff;
-    diff.x = position.x - (*g_activeListener2D).x;
-    diff.y = position.y - (*g_activeListener2D).y;
-    float  distance = sqrtf(diff.x*diff.x + diff.y*diff.y);
-    float  volume   = std::clamp(1.0f - distance / maxDistance, 0.f, 1.f);
-    float  pan      = std::clamp(diff.x / maxDistance, -1.f, 1.f);
+    if (distance >= maxDistance) {
+        return 0.0f;
+    }
 
-    UINT32 srcCh = audiostream->stream.wav.numChannels;
-    UINT32 dstCh = g_outputSpec.channels;
-
-    std::vector<float> matrix;
-    BuildPanMatrix(srcCh, dstCh, pan, volume, matrix);
-
-    HRESULT hr = audiostream->stream.sourceVoice->SetOutputMatrix( g_masteringVoice, srcCh, dstCh, matrix.data());
-    if (FAILED(hr)) { MOSS_ERROR("SetOutputMatrix failed %08X", hr); return; }
-
-    hr = audiostream->stream.sourceVoice->SetVolume(1.0f);
-    if (FAILED(hr)) { MOSS_ERROR("SetVolume failed %08X", hr); return; }
+    switch (model) {
+        case DistanceModel::INVERSE:
+            return (1.0f / (1.0f + distance)) /
+                   (1.0f / (1.0f + maxDistance));
+        case DistanceModel::EXPONENTIAL:
+            return std::exp(-distance / maxDistance);
+        case DistanceModel::LINEAR:
+        default:
+            return std::clamp(1.0f - distance / maxDistance, 0.0f, 1.0f);
+    }
 }
 
-void Moss_AudioStream2DStop(AudioStream2D* audiostream) { Moss_AudioStreamStop(audiostream->stream); }
+static UINT32 Moss_AudioStreamChannelCount(const AudioStream* audiostream) {
+    if (!audiostream || !audiostream->wav || audiostream->wav->numChannels == 0) {
+        return 1;
+    }
+    return static_cast<UINT32>(audiostream->wav->numChannels);
+}
 
-void Moss_AudioStream2DSetVolume(AudioStream2D* audiostream, float volume) { }
+static bool Moss_AudioApplySpatialMatrix(
+    AudioStream* stream,
+    float pan,
+    float gain)
+{
+    if (!stream || !stream->sourceVoice || !g_masteringVoice ||
+        g_outputSpec.channels <= 0) {
+        return false;
+    }
 
-void Moss_AudioStream2DSetPitch(AudioStream3D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
+    const UINT32 sourceChannels = Moss_AudioStreamChannelCount(stream);
+    const UINT32 destinationChannels = static_cast<UINT32>(g_outputSpec.channels);
 
-void Moss_AudioStream2DSetLoop(AudioStream2D* audiostream, bool loop) { }
+    std::vector<float> matrix;
+    BuildPanMatrix(sourceChannels, destinationChannels,
+                   std::clamp(pan, -1.0f, 1.0f),
+                   std::clamp(gain, 0.0f, 1.0f),
+                   matrix);
 
-void Moss_AudioStream3DSetPosition(AudioStream2D* audiostream) { }
+    const HRESULT hr = stream->sourceVoice->SetOutputMatrix(
+        g_masteringVoice,
+        sourceChannels,
+        destinationChannels,
+        matrix.data(),
+        XAUDIO2_COMMIT_NOW);
 
-void Moss_AudioStream3DSetVelocity(AudioStream2D* audiostream) { }
+    if (FAILED(hr)) {
+        MOSS_ERROR("SetOutputMatrix failed: 0x%08X", static_cast<unsigned int>(hr));
+        return false;
+    }
 
-void Moss_AudioStream3DSetMaxDistance(AudioStream2D* audiostream) { }
+    // Gain is already included in the output matrix.
+    const HRESULT volumeHr = stream->sourceVoice->SetVolume(1.0f, XAUDIO2_COMMIT_NOW);
+    if (FAILED(volumeHr)) {
+        MOSS_ERROR("SetVolume failed: 0x%08X", static_cast<unsigned int>(volumeHr));
+        return false;
+    }
 
-void Moss_AudioStream2DRemove(AudioStream2D* audiostream) { }
+    return true;
+}
 
+AudioStream2D* Moss_AudioStream2DCreate() {
+    AudioStream* stream = Moss_AudioStreamCreate();
+    if (!stream) {
+        return nullptr;
+    }
 
-AudioStream3D* Moss_AudioStream3DCreate() { }
+    AudioStream2D* spatialStream = new (std::nothrow) AudioStream2D{};
+    if (!spatialStream) {
+        Moss_AudioStreamRemove(stream);
+        return nullptr;
+    }
+
+    spatialStream->stream = stream;
+    return spatialStream;
+}
+
+void Moss_AudioStream2DPlay(AudioStream2D* audiostream) {
+    if (!audiostream || !audiostream->stream ||
+        !audiostream->stream->sourceVoice || !g_activeListener2D) {
+        return;
+    }
+
+    const float dx = audiostream->position.x - g_activeListener2D->GetX();
+    const float dy = audiostream->position.y - g_activeListener2D->GetY();
+    const float distance = std::sqrt(dx * dx + dy * dy);
+    const float attenuation = Moss_AudioDistanceGain(
+        distance, audiostream->maxDistance, audiostream->distanceModel);
+
+    const float pan = std::clamp(
+        (audiostream->maxDistance > 0.0f ? dx / audiostream->maxDistance : 0.0f) +
+        audiostream->pan,
+        -1.0f, 1.0f);
+
+    if (!Moss_AudioApplySpatialMatrix(
+            audiostream->stream,
+            pan,
+            attenuation * audiostream->stream->volume)) {
+        return;
+    }
+
+    const HRESULT pitchHr = audiostream->stream->sourceVoice->SetFrequencyRatio(
+        std::clamp(audiostream->stream->pitch,
+                   XAUDIO2_MIN_FREQ_RATIO, XAUDIO2_MAX_FREQ_RATIO));
+    if (FAILED(pitchHr)) {
+        MOSS_ERROR("SetFrequencyRatio failed: 0x%08X", static_cast<unsigned int>(pitchHr));
+        return;
+    }
+
+    if (!audiostream->stream->playing) {
+        const HRESULT startHr = audiostream->stream->sourceVoice->Start(0, XAUDIO2_COMMIT_NOW);
+        if (SUCCEEDED(startHr)) {
+            audiostream->stream->playing = true;
+        } else {
+            MOSS_ERROR("2D source voice start failed: 0x%08X", static_cast<unsigned int>(startHr));
+        }
+    }
+}
+
+void Moss_AudioStream2DStop(AudioStream2D* audiostream) {
+    if (audiostream) {
+        Moss_AudioStreamStop(audiostream->stream);
+    }
+}
+
+void Moss_AudioStream2DSetVolume(AudioStream2D* audiostream, float volume) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetVolume(audiostream->stream, volume);
+    }
+}
+
+void Moss_AudioStream2DSetPitch(AudioStream2D* audiostream, float pitch) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetPitch(audiostream->stream, pitch);
+    }
+}
+
+void Moss_AudioStream2DSetPlaybackRate(AudioStream2D* audiostream, float rate) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetPlaybackRate(audiostream->stream, rate);
+    }
+}
+
+void Moss_AudioStream2DSetPan(AudioStream2D* audiostream, float pan) {
+    if (audiostream) {
+        audiostream->pan = std::clamp(pan, -1.0f, 1.0f);
+    }
+}
+
+void Moss_AudioStream2DSetPosition(AudioStream2D* audiostream, Float2 position) {
+    if (audiostream) {
+        audiostream->position = position;
+    }
+}
+
+void Moss_AudioStream2DSetMaxDistance(AudioStream2D* audiostream, float maxDistance) {
+    if (audiostream && std::isfinite(maxDistance)) {
+        audiostream->maxDistance = std::max(0.0f, maxDistance);
+    }
+}
+
+void Moss_AudioStream2DSetLoop(AudioStream2D* audiostream, bool loop) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetLoop(audiostream->stream, loop);
+    }
+}
+
+void Moss_AudioStream3DSetPosition(AudioStream2D* audiostream) {
+    // Retained for compatibility with the existing public declaration.
+    (void)audiostream;
+}
+
+void Moss_AudioStream3DSetVelocity(AudioStream2D* audiostream) {
+    // Retained for compatibility with the existing public declaration.
+    (void)audiostream;
+}
+
+void Moss_AudioStream3DSetMaxDistance(AudioStream2D* audiostream) {
+    // Retained for compatibility with the existing public declaration.
+    (void)audiostream;
+}
+
+void Moss_AudioStream2DRemove(AudioStream2D* audiostream) {
+    if (!audiostream) {
+        return;
+    }
+
+    Moss_AudioStreamRemove(audiostream->stream);
+    audiostream->stream = nullptr;
+    delete audiostream;
+}
+
+AudioStream3D* Moss_AudioStream3DCreate() {
+    AudioStream* stream = Moss_AudioStreamCreate();
+    if (!stream) {
+        return nullptr;
+    }
+
+    AudioStream3D* spatialStream = new (std::nothrow) AudioStream3D{};
+    if (!spatialStream) {
+        Moss_AudioStreamRemove(stream);
+        return nullptr;
+    }
+
+    spatialStream->stream = stream;
+    return spatialStream;
+}
 
 void Moss_AudioStream3DPlay(AudioStream3D* audiostream) {
-    if (!g_activeListener2D || !audiostream->stream.sourceVoice) return;
+    if (!audiostream || !audiostream->stream ||
+        !audiostream->stream->sourceVoice || !g_activeListener3D) {
+        return;
+    }
 
-    // Positioning
-    Float2 diff;
-    diff.x = position.x - (*g_activeListener2D).x;
-    diff.y = position.y - (*g_activeListener2D).y;
-    float  distance = sqrtf(diff.x * diff.x + diff.y * diff.y);
-    float  volume = std::clamp(1.0f - distance / maxDistance, 0.f, 1.f);
-    float  pan = std::clamp(diff.x / maxDistance, -1.f, 1.f);
+    const Vec3 relativePosition = audiostream->position - *g_activeListener3D;
+    const float distance = relativePosition.Length();
+    const float attenuation = Moss_AudioDistanceGain(
+        distance, audiostream->maxDistance, audiostream->distanceModel);
 
-    // --- Doppler pitch shift ---
-    Vec3 listenerPos = Vec3(g_activeListener2D->x, 0.f, g_activeListener2D->y);
-    Vec3 listenerVel = Vec3::Zero(); // or get from system
-    Vec3 sourcePos   = Vec3(position.x, 0.f, position.y);
-    Vec3 sourceVel   = Vec3(g_activeListenerVelocity2D->x, 0.f, g_activeListenerVelocity2D->y);
+    const float pan = std::clamp(
+        (audiostream->maxDistance > 0.0f
+            ? relativePosition.GetX() / audiostream->maxDistance
+            : 0.0f) + audiostream->pan,
+        -1.0f, 1.0f);
 
-    float doppler = DopplerPitch(listenerPos, listenerVel, sourcePos, sourceVel);
+    if (!Moss_AudioApplySpatialMatrix(
+            audiostream->stream,
+            pan,
+            attenuation * audiostream->stream->volume)) {
+        return;
+    }
 
-    // --- Set Doppler pitch ratio ---
-    HRESULT hr = audiostream->stream.sourceVoice->SetFrequencyRatio(doppler);
-    if (FAILED(hr)) { MOSS_ERROR("SetFrequencyRatio failed %08X", hr); return; }
+    const Vec3 listenerVelocity = g_activeListenerVelocity3D
+        ? *g_activeListenerVelocity3D
+        : Vec3::Zero();
 
-    // --- Set panning matrix ---
-    UINT32 srcCh = audiostream->stream.wav.numChannels;
-    UINT32 dstCh = g_outputSpec.channels;
+    const float doppler = DopplerPitch(
+        *g_activeListener3D,
+        listenerVelocity,
+        audiostream->position,
+        audiostream->velocity,
+        343.0f,
+        std::max(0.01f, audiostream->dopplerScale));
 
-    std::vector<float> matrix;
-    BuildPanMatrix(srcCh, dstCh, pan, volume, matrix); // still needed
-    hr = audiostream->stream.sourceVoice->SetOutputMatrix( g_masteringVoice, srcCh, dstCh, matrix.data());
-    if (FAILED(hr)) { MOSS_ERROR("SetOutputMatrix failed %08X", hr); return; }
+    const float pitch = std::clamp(
+        audiostream->stream->pitch * doppler,
+        XAUDIO2_MIN_FREQ_RATIO,
+        XAUDIO2_MAX_FREQ_RATIO);
 
-    // Set final gain
-    hr = audiostream->stream.sourceVoice->SetVolume(1.0f); // global volume here
-    if (FAILED(hr)) { MOSS_ERROR("SetVolume failed %08X", hr); return; }
+    const HRESULT pitchHr = audiostream->stream->sourceVoice->SetFrequencyRatio(
+        pitch, XAUDIO2_COMMIT_NOW);
+    if (FAILED(pitchHr)) {
+        MOSS_ERROR("SetFrequencyRatio failed: 0x%08X", static_cast<unsigned int>(pitchHr));
+        return;
+    }
 
-    Moss_AudioStreamPlay(audiostream->stream);
+    if (!audiostream->stream->playing) {
+        const HRESULT startHr = audiostream->stream->sourceVoice->Start(0, XAUDIO2_COMMIT_NOW);
+        if (SUCCEEDED(startHr)) {
+            audiostream->stream->playing = true;
+        } else {
+            MOSS_ERROR("3D source voice start failed: 0x%08X", static_cast<unsigned int>(startHr));
+        }
+    }
 }
 
-void Moss_AudioStream3DStop(AudioStream3D* audiostream) { Moss_AudioStreamStop(audiostream->stream); }
+void Moss_AudioStream3DStop(AudioStream3D* audiostream) {
+    if (audiostream) {
+        Moss_AudioStreamStop(audiostream->stream);
+    }
+}
 
-void Moss_AudioStream3DSetVolume(AudioStream3D* audiostream, float volume) { audiostream->stream; }
+void Moss_AudioStream3DSetVolume(AudioStream3D* audiostream, float volume) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetVolume(audiostream->stream, volume);
+    }
+}
 
-void Moss_AudioStream3DSetPitch(AudioStream3D* audiostream, float pitch) { if (audiostream) Moss_AudioStreamSetPitch(&audiostream->stream, pitch); }
+void Moss_AudioStream3DSetPitch(AudioStream3D* audiostream, float pitch) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetPitch(audiostream->stream, pitch);
+    }
+}
 
-void Moss_AudioStream3DSetLoop(AudioStream3D* audiostream, bool loop) { }
+void Moss_AudioStream3DSetPlaybackRate(AudioStream3D* audiostream, float rate) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetPlaybackRate(audiostream->stream, rate);
+    }
+}
 
-void Moss_AudioStream3DSetPosition(AudioStream3D* audiostream) { }
+void Moss_AudioStream3DSetPan(AudioStream3D* audiostream, float pan) {
+    if (audiostream) {
+        audiostream->pan = std::clamp(pan, -1.0f, 1.0f);
+    }
+}
 
-void Moss_AudioStream3DSetVelocity(AudioStream3D* audiostream) { }
+void Moss_AudioStream3DSetLoop(AudioStream3D* audiostream, bool loop) {
+    if (audiostream && audiostream->stream) {
+        Moss_AudioStreamSetLoop(audiostream->stream, loop);
+    }
+}
 
-void Moss_AudioStream3DSetMaxDistance(AudioStream3D* audiostream) { }
+void Moss_AudioStream3DSetPosition(AudioStream3D* audiostream) {
+    // Retained for source compatibility with the original no-value API.
+    (void)audiostream;
+}
 
-void Moss_AudioStream3DSetDistanceModel(AudioStream3D* stream, DistanceModel model) { }
+void Moss_AudioStream3DSetVelocity(AudioStream3D* audiostream) {
+    (void)audiostream;
+}
 
-void Moss_AudioStream3DRemove(AudioStream3D* audiostream) { }
+void Moss_AudioStream3DSetMaxDistance(AudioStream3D* audiostream) {
+    (void)audiostream;
+}
+
+void Moss_AudioStream3DSetPosition(AudioStream3D* audiostream, const Vec3& position) {
+    if (audiostream) {
+        audiostream->position = position;
+    }
+}
+
+void Moss_AudioStream3DSetVelocity(AudioStream3D* audiostream, const Vec3& velocity) {
+    if (audiostream) {
+        audiostream->velocity = velocity;
+    }
+}
+
+void Moss_AudioStream3DSetMaxDistance(AudioStream3D* audiostream, float maxDistance) {
+    if (audiostream && std::isfinite(maxDistance)) {
+        audiostream->maxDistance = std::max(0.0f, maxDistance);
+    }
+}
+
+void Moss_AudioStream3DSetDistanceModel(AudioStream3D* audiostream, DistanceModel model) {
+    if (audiostream) {
+        audiostream->distanceModel = model;
+    }
+}
+
+void Moss_AudioStream3DRemove(AudioStream3D* audiostream) {
+    if (!audiostream) {
+        return;
+    }
+
+    Moss_AudioStreamRemove(audiostream->stream);
+    audiostream->stream = nullptr;
+    delete audiostream;
+}
 
 // Listeners
 
-AudioListener2D* Moss_AudioCreateAudioListener2D() {
-    auto* listener = new AudioListener2D{};
-    listener->position = Vec2::Zero();
+AudioListener2D* Moss_AudioCreateAudioListener2D(Float2 position) {
+    auto* listener = new (std::nothrow) AudioListener2D{};
+    if (!listener) {
+        return nullptr;
+    }
+    listener->position = Vec2(position.x, position.y);
     listener->velocity = Vec2::Zero();
     listener->active = false;
     return listener;
 }
 
-AudioListener3D* Moss_AudioCreateAudioListener3D() {
-    auto* listener = new AudioListener3D{};
-    listener->position = Vec3::Zero();
+AudioListener3D* Moss_AudioCreateAudioListener3D(Float3 position) {
+    auto* listener = new (std::nothrow) AudioListener3D{};
+    if (!listener) {
+        return nullptr;
+    }
+    listener->position = Vec3(position.x, position.y, position.z);
     listener->velocity = Vec3::Zero();
     listener->active = false;
     return listener;
 }
 
-RayAudioListener2D* Moss_AudioCreateRayAudioListener2D() {
-    auto* listener = new RayAudioListener2D{};
-    listener->position = Vec2::Zero();
+RayAudioListener2D* Moss_AudioCreateRayAudioListener2D(Float2 position) {
+    auto* listener = new (std::nothrow) RayAudioListener2D{};
+    if (!listener) {
+        return nullptr;
+    }
+    listener->position = Vec2(position.x, position.y);
     listener->velocity = Vec2::Zero();
     listener->active = false;
     return listener;
 }
 
-RayAudioListener3D* Moss_AudioCreateRayAudioListener3D() {
-    auto* listener = new RayAudioListener3D{};
-    listener->position = Vec3::Zero();
+RayAudioListener3D* Moss_AudioCreateRayAudioListener3D(Float3 position) {
+    auto* listener = new (std::nothrow) RayAudioListener3D{};
+    if (!listener) {
+        return nullptr;
+    }
+    listener->position = Vec3(position.x, position.y, position.z);
     listener->velocity = Vec3::Zero();
     listener->active = false;
     return listener;
@@ -749,14 +1345,14 @@ RayAudioListener3D* Moss_AudioCreateRayAudioListener3D() {
 
 void Moss_AudioRemoveAudioListener2D(AudioListener2D* listener) {
     if (!listener) return;
-    if (g_activeListener2D) g_activeListener2D = nullptr;
+    if (g_activeListener2D == &listener->position) g_activeListener2D = nullptr;
     if (g_activeListenerVelocity2D == &listener->velocity) g_activeListenerVelocity2D = nullptr;
     delete listener;
 }
 
 void Moss_AudioRemoveAudioListener3D(AudioListener3D* listener) {
     if (!listener) return;
-    if (g_activeListener3D) g_activeListener3D = nullptr;
+    if (g_activeListener3D == &listener->position) g_activeListener3D = nullptr;
     if (g_activeListenerVelocity3D == &listener->velocity) g_activeListenerVelocity3D = nullptr;
     delete listener;
 }
@@ -790,7 +1386,14 @@ void Moss_AudioListenerSetOrientation(AudioListener3D* listener, const Vec3& for
 }
 
 
-void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData) { }
+void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData) {
+    if (!stream) {
+        return;
+    }
+
+    stream->callback = callback;
+    stream->callbackUser = userData;
+}
 
 
 /*

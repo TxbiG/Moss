@@ -1,25 +1,40 @@
 #ifndef MOSS_WIN32_AUDIO_H
 #define MOSS_WIN32_AUDIO_H
 
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #include "../audio_intern.h"
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
 #include <windows.h>
 #include <mmsystem.h>
 #include <xaudio2.h>
 #include <mmdeviceapi.h>
 #include <audioclient.h>
 
-// XAudio2
-static IXAudio2* g_xaudio2 = nullptr;
-static IXAudio2MasteringVoice* g_masteringVoice = nullptr;
+// Shared Windows audio backend state. Definitions live in win32_audio.cpp.
+extern IXAudio2* g_xaudio2;
+extern IXAudio2MasteringVoice* g_masteringVoice;
 
-// WASAPI
-static IMMDeviceEnumerator* g_deviceEnumerator = nullptr;
-static IMMDevice* g_microphoneDevice = nullptr;
-static IAudioClient* g_audioClient = nullptr;
-static IAudioCaptureClient* g_captureClient = nullptr;
+// WASAPI state shared by the Windows audio translation units.
+extern IMMDeviceEnumerator* g_deviceEnumerator;
+extern IMMDevice* g_microphoneDevice;
+extern IAudioClient* g_audioClient;
+extern IAudioCaptureClient* g_captureClient;
+
+// Global speaker pause state used by the legacy speaker API.
+extern bool g_SpeakerPaused;
 
 
 extern std::vector<AudioStream*> g_activeStreams;
@@ -83,23 +98,23 @@ struct AudioStream {
 };
 
 struct AudioStream2D {
-    AudioStream* stream;
-    float pan;
+    AudioStream* stream = nullptr;
+    float pan = 0.0f;
     float maxDistance = 100.0f;
 
-    Float2 position {0, 0};
+    Float2 position{0.0f, 0.0f};
 
     DistanceModel distanceModel = DistanceModel::LINEAR;
 };
 
-struct AudioStream3D { 
-    AudioStream* stream;
+struct AudioStream3D {
+    AudioStream* stream = nullptr;
 
-    Vec3 position {0, 0, 0};
-    Vec3 velocity {0, 0, 0};
+    Vec3 position{0.0f, 0.0f, 0.0f};
+    Vec3 velocity{0.0f, 0.0f, 0.0f};
 
-    float pan;
-    float dopplerScale;
+    float pan = 0.0f;
+    float dopplerScale = 1.0f;
     float maxDistance = 100.0f;
     DistanceModel distanceModel = DistanceModel::LINEAR;
 };
