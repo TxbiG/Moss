@@ -298,8 +298,6 @@ Moss_RandomStatus fill_from_urandom(uint8_t* output, size_t size) {
 
 } /* namespace */
 
-extern "C" {
-
 Moss_RandomStatus Moss_RandomSystemEntropyBytes(void* destination, size_t size) {
     if (size == 0u)
         return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
@@ -793,4 +791,3 @@ Moss_RandomStatus Moss_RandomShuffle(
     return Moss_RandomStatus::MOSS_RANDOM_STATUS_OK;
 }
 
-} /* extern "C" */

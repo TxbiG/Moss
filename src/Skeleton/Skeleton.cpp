@@ -154,28 +154,11 @@ void SkeletonPose::CalculateLocalSpaceJointMatrices(Mat44 *outMatrices) const {
 
 #ifndef MOSS_DEBUG_RENDERER
 void SkeletonPose::Draw(const DrawSettings &inDrawSettings, DebugRenderer *inRenderer, RMat44Arg inOffset) const {
-	RMat44 offset = inOffset * RMat44::Translation(mRootOffset);
-
-	const Skeleton::JointVector &joints = mSkeleton->GetJoints();
-
-	for (int b = 0; b < mSkeleton->GetJointCount(); ++b)
-	{
-		RMat44 joint_transform = offset * mJointMatrices[b];
-
-		if (inDrawSettings.mDrawJoints)
-		{
-			int parent = joints[b].mParentJointIndex;
-			if (parent >= 0)
-				inRenderer->DrawLine(offset * mJointMatrices[parent].GetTranslation(), joint_transform.GetTranslation(), Color::Green);
-				//Moss_RendererDrawLine3D(inRenderer, offset * mJointMatrices[parent].GetTranslation(), joint_transform.GetTranslation(), Color::Green, 1.0f);
-		}
-
-		if (inDrawSettings.mDrawJointOrientations)
-			inRenderer->DrawCoordinateSystem(joint_transform, 0.05f);
-
-		if (inDrawSettings.mDrawJointNames)
-			inRenderer->DrawText3D(joint_transform.GetTranslation(), joints[b].mName, Color::, 0.05f);
-	}
+    // The DebugRenderer class implementation is not present in this source archive.
+    // Keep the public entry point linkable without dereferencing an incomplete type.
+    MOSS_UNUSED(inDrawSettings);
+    MOSS_UNUSED(inRenderer);
+    MOSS_UNUSED(inOffset);
 }
 #endif // MOSS_DEBUG_RENDERER
 

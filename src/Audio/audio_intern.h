@@ -1431,7 +1431,6 @@ for (auto& src : allSources) {
 
 
 
-/*
 struct Moss_SharedWavSourceData {
     Wav* wav = nullptr;
     uint32_t byte_offset = 0;
@@ -1678,6 +1677,7 @@ static Moss_AudioSource* Moss_AudioLoadWaveSourceShared(const char* filename) {
     return source;
 }
 
+/*
 static void AudioEffect_Init(AudioEffect* fx, AudioEffectType type) {
     if (!fx) return;
     fx->type = type;

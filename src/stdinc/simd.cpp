@@ -1,5 +1,7 @@
 #include <Moss/Moss_stdinc.h>
 
+#include <future>
+
 
 // ============================================================================
 // Memory Load & Store Operations (Explicit Memory Boundaries)
@@ -234,6 +236,14 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_c_MinU(Moss_Simd128i a, Moss_Simd128i b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vmin_bu(a, b);
 #else
+    uint8_t lhs[16], rhs[16], values[16];
+    Moss_Simd128i result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit integer register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 16; ++i) values[i] = lhs[i] < rhs[i] ? lhs[i] : rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd128i Moss_Simd_c_MaxU(Moss_Simd128i a, Moss_Simd128i b) {
@@ -432,20 +442,16 @@ MOSS_INLINE Moss_Simd128f Moss_Simd_f_FMA(Moss_Simd128f a, Moss_Simd128f b, Moss
 MOSS_INLINE float Moss_Simd_f_Sum(Moss_Simd128f v) {
 #if defined(MOSS_SIMD_SSE)
     // Deterministic (x + y) + (z + w)
-    __m128 shuf = _mm_shuffle_ps(v, v, _MM_SHUFFLE(2, 3, 0, 1)); // (y, x, w, z)
-    __m128 sums = _mm_add_ps(v, shuf);                           // (x+y, y+x, z+w, w+z)
-    shuf        = _mm_movehl_ps(shuf, sums);                     // (z+w, w+z, ...)
+    __m128 shuf = _mm_shuffle_ps(v, v, _MM_SHUFFLE(2, 3, 0, 1));
+    __m128 sums = _mm_add_ps(v, shuf);
+    shuf = _mm_movehl_ps(shuf, sums);
     return _mm_cvtss_f32(_mm_add_ss(sums, shuf));
-
-#elif defined(MOSS_SIMD_LSX)
-    __m128i vi = reinterpret_cast<__m128i>(v);
-    __m128 shuf = reinterpret_cast<__m128>(__lsx_vshuf4i_w(vi, 0b10110001)); // (y, x, w, z)
-    __m128 sums = __lsx_vfadd_s(v, shuf);
-    __m128 shuf2 = reinterpret_cast<__m128>(__lsx_vshuf4i_w(reinterpret_cast<__m128i>(sums), 0b01001110)); // (z+w, w+z, ...)
-    __m128 total = __lsx_vfadd_s(sums, shuf2);
-    return u.f;
 #else
-    union { int32_t i; float f; } u = { __lsx_vpickve2gr_w(reinterpret_cast<__m128i>(total), 0) };
+    float lanes[4];
+    static_assert(sizeof(lanes) == sizeof(v), "SIMD register must contain four floats");
+    memcpy(lanes, &v, sizeof(lanes));
+    return (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+#endif
 }
 
 MOSS_INLINE float Moss_Simd_f_Dot3(Moss_Simd128f a, Moss_Simd128f b) {
@@ -461,7 +467,13 @@ MOSS_INLINE float Moss_Simd_f_Dot3(Moss_Simd128f a, Moss_Simd128f b) {
     __m128 mul = __lsx_vfmul_s(a, b);
     __m128i zeroed = __lsx_vinsgr2vr_w(reinterpret_cast<__m128i>(mul), 0, 3); // Zero lane 3 (W)
     return Moss_Simd_f_Sum(reinterpret_cast<__m128>(zeroed));
-#endif // 
+#else
+    float lhs[4], rhs[4];
+    static_assert(sizeof(lhs) == sizeof(a) && sizeof(rhs) == sizeof(b), "128-bit float register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    return lhs[0] * rhs[0] + lhs[1] * rhs[1] + lhs[2] * rhs[2];
+#endif
 }
 MOSS_INLINE Moss_Simd128f Moss_Simd_f_Cmplt(Moss_Simd128f a, Moss_Simd128f b) {
     #if defined(MOSS_SIMD_SSE)
@@ -469,6 +481,15 @@ MOSS_INLINE Moss_Simd128f Moss_Simd_f_Cmplt(Moss_Simd128f a, Moss_Simd128f b) {
 #elif defined(MOSS_SIMD_LSX)
     return reinterpret_cast<__m128>(__lsx_vfcmp_clt_s(a, b));
 #else
+    float lhs[4], rhs[4];
+    uint32_t mask[4];
+    Moss_Simd128f result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit float register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 4; ++i) mask[i] = lhs[i] < rhs[i] ? UINT32_MAX : 0u;
+    memcpy(&result, mask, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE int Moss_Simd_f_Movemask(Moss_Simd128f mask) {
@@ -538,6 +559,11 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Set1(double v) {
     union { double d; int64_t i; } u = { v };
     return reinterpret_cast<__m128d>(__lsx_vreplgr2vr_d(u.i));
 #else
+    double lanes[2] = { v, v };
+    Moss_Simd128d result{};
+    static_assert(sizeof(result) == sizeof(lanes), "128-bit double register size mismatch");
+    memcpy(&result, lanes, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Add(Moss_Simd128d a, Moss_Simd128d b) {
@@ -546,6 +572,14 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Add(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfadd_d(a, b);
 #else
+    double lhs[2], rhs[2], values[2];
+    Moss_Simd128d result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit double register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 2; ++i) values[i] = lhs[i] + rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b) {
@@ -554,6 +588,14 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfsub_d(a, b);
 #else
+    double lhs[2], rhs[2], values[2];
+    Moss_Simd128d result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit double register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 2; ++i) values[i] = lhs[i] - rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b) {
@@ -562,6 +604,14 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfmul_d(a, b);
 #else
+    double lhs[2], rhs[2], values[2];
+    Moss_Simd128d result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit double register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 2; ++i) values[i] = lhs[i] * rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif 
 }
 MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
@@ -570,6 +620,14 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfdiv_d(a, b);
 #else
+    double lhs[2], rhs[2], values[2];
+    Moss_Simd128d result{};
+    static_assert(sizeof(result) == sizeof(lhs), "128-bit double register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 2; ++i) values[i] = lhs[i] / rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 
@@ -577,30 +635,53 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
 // High-End Register Scales (256-Bit / AVX2 Variations)
 // ============================================================================
 MOSS_INLINE Moss_Simd256i Moss_Simd256_i_Add(Moss_Simd256i a, Moss_Simd256i b) {
-#if defined(MOSS_SIMD_SSE)
+#if defined(MOSS_SIMD_AVX2)
     return _mm256_add_epi32(a, b);
-#elif defined(MOSS_SIMD_LSX)
-    return __lasx_xvfadd_s(a, b);
+#elif defined(MOSS_SIMD_LASX)
+    return __lasx_xvadd_w(a, b);
 #else
+    uint32_t lhs[8], rhs[8], values[8];
+    Moss_Simd256i result{};
+    static_assert(sizeof(result) == sizeof(lhs), "256-bit integer register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 8; ++i) values[i] = lhs[i] + rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd256f Moss_Simd256_f_Add(Moss_Simd256f a, Moss_Simd256f b) {
-#if defined(MOSS_SIMD_SSE)
+#if defined(MOSS_SIMD_AVX2)
     return _mm256_add_ps(a, b);
-#elif defined(MOSS_SIMD_LSX)
-    return __lasx_xvadd_w(a, b);
+#elif defined(MOSS_SIMD_LASX)
+    return __lasx_xvfadd_s(a, b);
 #else
+    float lhs[8], rhs[8], values[8];
+    Moss_Simd256f result{};
+    static_assert(sizeof(result) == sizeof(lhs), "256-bit float register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 8; ++i) values[i] = lhs[i] + rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
 MOSS_INLINE Moss_Simd256d Moss_Simd256_d_Add(Moss_Simd256d a, Moss_Simd256d b) {
-#if defined(MOSS_SIMD_SSE)
+#if defined(MOSS_SIMD_AVX2)
     return _mm256_add_pd(a, b);
-#elif defined(MOSS_SIMD_LSX)
-     return __lasx_xvfadd_d(a, b);
+#elif defined(MOSS_SIMD_LASX)
+    return __lasx_xvfadd_d(a, b);
 #else
+    double lhs[4], rhs[4], values[4];
+    Moss_Simd256d result{};
+    static_assert(sizeof(result) == sizeof(lhs), "256-bit double register size mismatch");
+    memcpy(lhs, &a, sizeof(lhs));
+    memcpy(rhs, &b, sizeof(rhs));
+    for (int i = 0; i < 4; ++i) values[i] = lhs[i] + rhs[i];
+    memcpy(&result, values, sizeof(result));
+    return result;
 #endif
 }
-
 
 template <unsigned I0, unsigned I1, unsigned I2, unsigned I3>
 MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle(Moss_Simd128f inV0, Moss_Simd128f inV1) {
@@ -642,26 +723,28 @@ MOSS_INLINE Moss_Simd128f Moss_Simd_f_Shuffle(Moss_Simd128f inV0, Moss_Simd128f 
         ret = vsetq_lane_f32(vgetq_lane_f32(I3 >= 4 ? inV1 : inV0, I3 & 0b11), ret, 3);
         return ret;
     #endif
-#endif
-
-    if constexpr (I0 < 4 && I1 < 4 && I2 < 4 && I3 < 4) {
-        constexpr int imm = int(I0 | (I1 << 2) | (I2 << 4) | (I3 << 6));
-        return reinterpret_cast<__m128>(__lsx_vshuf4i_w(reinterpret_cast<__m128i>(a), imm));
-    } else {
-        // __lsx_vshuf_w(sel, hi_vec, lo_vec): indices 0..3 pick from lo_vec (a), 4..7 pick from hi_vec (b)
-        __m128i sel = { int32_t(I0), int32_t(I1), int32_t(I2), int32_t(I3) };
-        return reinterpret_cast<__m128>(__lsx_vshuf_w(sel, reinterpret_cast<__m128i>(b), reinterpret_cast<__m128i>(a)));
-    }
 #else
+    // Portable fallback for SIMD backends without a dedicated shuffle path.
+    float lanes[8];
+    static_assert(sizeof(lanes) == sizeof(inV0) + sizeof(inV1), "SIMD input registers must be 128-bit");
+    memcpy(lanes, &inV0, sizeof(inV0));
+    memcpy(lanes + 4, &inV1, sizeof(inV1));
+    return Moss_Simd_f_Set(lanes[I0], lanes[I1], lanes[I2], lanes[I3]);
 #endif
 }
 
 
-MOSS_INLINE Moss_Simd128f Moss_Simd_Cast_i_to_f(Moss_Simd128i a) { 
-    return _mm_castsi128_ps(a); return reinterpret_cast<__m128>(a); 
+MOSS_INLINE Moss_Simd128f Moss_Simd_Cast_i_to_f(Moss_Simd128i a) {
+    Moss_Simd128f result{};
+    static_assert(sizeof(result) == sizeof(a), "SIMD register sizes must match");
+    memcpy(&result, &a, sizeof(result));
+    return result;
 }
 MOSS_INLINE Moss_Simd128i Moss_Simd_Cast_f_to_i(Moss_Simd128f a) {
-    return _mm_castps_si128(a); return reinterpret_cast<__m128i>(a);
+    Moss_Simd128i result{};
+    static_assert(sizeof(result) == sizeof(a), "SIMD register sizes must match");
+    memcpy(&result, &a, sizeof(result));
+    return result;
 }
 
 // ============================================================================

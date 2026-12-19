@@ -1,3 +1,5 @@
+#pragma once
+
 
 
 
@@ -77,6 +79,7 @@ private:
     static std::shared_ptr<Json> parse_value(const char **s);
     static std::shared_ptr<Json> parse_array(const char **s);
     static std::shared_ptr<Json> parse_object(const char **s);
+    void stringify_impl(std::string &out) const;
 };
 
 #if defined(__AVX2__) || defined(__SSE2__)

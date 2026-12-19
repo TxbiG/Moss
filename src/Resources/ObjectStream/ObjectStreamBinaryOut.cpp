@@ -42,7 +42,7 @@ void ObjectStreamBinaryOut::WritePrimitiveData(const uint8_t &inPrimitive)
 	mStream.write((const char *)&inPrimitive, sizeof(inPrimitive));
 }
 
-void ObjectStreamBinaryOut::WritePrimitiveData(const uint16 &inPrimitive)
+void ObjectStreamBinaryOut::WritePrimitiveData(const uint16_t &inPrimitive)
 {
 	mStream.write((const char *)&inPrimitive, sizeof(inPrimitive));
 }

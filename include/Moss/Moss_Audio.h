@@ -132,6 +132,12 @@ enum class DistanceModel {
     EXPONENTIAL 
 };
 
+enum class Moss_AudioEncodedFormat {
+    WAV,
+    OGG,
+    MP3
+};
+
 enum class AudioLoadType { 
     FULLY_LOADED, 
     STREAMING 
@@ -261,7 +267,7 @@ MOSS_API Moss_AudioSource* Moss_AudioLoadOgg(const char* filename, AudioLoadType
  */
 MOSS_API Moss_AudioSource* Moss_AudioLoadMP3(const char* filename);
 /*! @brief Register a decoder for encoded audio formats such as OGG/Vorbis or MP3. @param format Encoded format handled by the callback. @param callback Decode callback. @param userdata User pointer passed to the callback. @return true when registered. */
-//MOSS_API bool Moss_AudioRegisterDecoder(Moss_AudioEncodedFormat format, Moss_AudioDecodeCallback callback, void* userdata);
+MOSS_API bool Moss_AudioRegisterDecoder(Moss_AudioEncodedFormat format, Moss_AudioDecodeCallback callback, void* userdata);
 /**
  * @brief Destroys an audio source and releases its associated resources.
  * @param source Source to destroy.

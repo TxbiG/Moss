@@ -24,11 +24,11 @@ void ObjectStreamTextOut::WriteDataType(EOSDataType inType)
 	case EOSDataType::Instance:		WriteWord("instance ");		break;
 	case EOSDataType::Pointer:		WriteWord("pointer ");		break;
 	case EOSDataType::Array:		WriteWord("array ");		break;
-	case EOSDataType::T_uint8:		WriteWord("uint8_t");			break;
-	case EOSDataType::T_uint16:		WriteWord("uint16");		break;
+	case EOSDataType::T_uint8_t:		WriteWord("uint8_t");			break;
+	case EOSDataType::T_uint16_t:		WriteWord("uint16_t");		break;
 	case EOSDataType::T_int:		WriteWord("int");			break;
-	case EOSDataType::T_uint32:		WriteWord("uint32_t");		break;
-	case EOSDataType::T_uint64:		WriteWord("uint64_t");		break;
+	case EOSDataType::T_uint32_t:		WriteWord("uint32_t");		break;
+	case EOSDataType::T_uint64_t:		WriteWord("uint64_t");		break;
 	case EOSDataType::T_float:		WriteWord("float");			break;
 	case EOSDataType::T_double:		WriteWord("double");		break;
 	case EOSDataType::T_bool:		WriteWord("bool");			break;
@@ -68,7 +68,7 @@ void ObjectStreamTextOut::WritePrimitiveData(const uint8_t &inPrimitive)
 	WriteWord(std::to_string(inPrimitive));
 }
 
-void ObjectStreamTextOut::WritePrimitiveData(const uint16 &inPrimitive)
+void ObjectStreamTextOut::WritePrimitiveData(const uint16_t &inPrimitive)
 {
 	WriteWord(std::to_string(inPrimitive));
 }

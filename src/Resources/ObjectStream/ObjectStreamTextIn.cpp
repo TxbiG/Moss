@@ -27,7 +27,7 @@ bool ObjectStreamTextIn::ReadDataType(EOSDataType &outType) {
 			outType = EOSDataType::Array;
 		else if (token == "uint8_t")
 			outType = EOSDataType::T_uint8_t;
-		else if (token == "uint16")
+		else if (token == "uint16_t" || token == "uint16")
 			outType = EOSDataType::T_uint16_t;
 		else if (token == "int")
 			outType = EOSDataType::T_int;
@@ -112,7 +112,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(uint8_t &outPrimitive)
 	return false;
 }
 
-bool ObjectStreamTextIn::ReadPrimitiveData(uint16 &outPrimitive)
+bool ObjectStreamTextIn::ReadPrimitiveData(uint16_t &outPrimitive)
 {
 	String token;
 	if (!ReadWord(token))
@@ -122,7 +122,7 @@ bool ObjectStreamTextIn::ReadPrimitiveData(uint16 &outPrimitive)
 	stream >> temporary;
 	if (!stream.fail())
 	{
-		outPrimitive = (uint16)temporary;
+		outPrimitive = (uint16_t)temporary;
 		return true;
 	}
 	return false;

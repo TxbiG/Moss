@@ -26,7 +26,7 @@ public:
 	virtual void				WriteCount(uint32_t inCount) override;
 
 	virtual void				WritePrimitiveData(const uint8_t &inPrimitive) override;
-	virtual void				WritePrimitiveData(const uint16 &inPrimitive) override;
+	virtual void				WritePrimitiveData(const uint16_t &inPrimitive) override;
 	virtual void				WritePrimitiveData(const int &inPrimitive) override;
 	virtual void				WritePrimitiveData(const uint32_t &inPrimitive) override;
 	virtual void				WritePrimitiveData(const uint64_t &inPrimitive) override;

@@ -85,7 +85,7 @@ private:
 	};
 
 	using IdentifierMap = TMap<const void *, ObjectInfo>;
-	using ClassSet = UnorderedSet<const RTTI *>;
+	using ClassSet = TSet<const RTTI *>;
 	using ObjectQueue = TArray<const void *>;
 	using ClassQueue = TArray<const RTTI *>;
 

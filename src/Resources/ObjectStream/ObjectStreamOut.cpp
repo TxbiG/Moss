@@ -7,15 +7,13 @@
 #include <Moss/Resources/ObjectStream/ObjectStreamTextOut.h>
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryOut.h>
 #include <Moss/Resources/ObjectStream/TypeDeclarations.h>
-#include <Moss/Resources/TMap.h>
+#include <Moss/Variants/TMap.h>
 
 #ifdef MOSS_OBJECT_STREAM
 
 MOSS_SUPPRESS_WARNINGS_END
 
-ObjectStreamOut::ObjectStreamOut(ostream &inStream) :
-	mStream(inStream)
-{
+ObjectStreamOut::ObjectStreamOut(ostream &inStream) : mStream(inStream) {
 // Add all primitives to the class set
 #define MOSS_DECLARE_PRIMITIVE(name)	mClassSet.insert(MOSS_RTTI(name));
 #include <Moss/Resources/ObjectStream/ObjectStreamTypes.h>

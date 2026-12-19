@@ -54,7 +54,7 @@ bool ObjectStreamBinaryIn::ReadPrimitiveData(uint8_t &outPrimitive)
 	return true;
 }
 
-bool ObjectStreamBinaryIn::ReadPrimitiveData(uint16 &outPrimitive) {
+bool ObjectStreamBinaryIn::ReadPrimitiveData(uint16_t &outPrimitive) {
 	uint16_t primitive;
 	mStream.read((char *)&primitive, sizeof(primitive));
 	if (mStream.fail()) return false;

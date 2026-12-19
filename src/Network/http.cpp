@@ -508,8 +508,6 @@ E make_job(const ENetHttpRequestDesc* d, Job& job) {
 } // namespace
 
 
-struct ENetHttpDownloadHttpResult;
-
 // ------------------------------------------------------------------
 // request object, worker pool, main-thread delivery
 // ------------------------------------------------------------------
@@ -525,7 +523,7 @@ struct ENetHttpRequest {
     bool isDownload = false;
     std::string dlUrl, dlDest, dlSha;
     uint64_t dlExpectedSize = 0;
-    ENetHttpDownloadHttpResult dlRes{};
+    ENetHttpDownloadResult dlRes{};
     ENetHttpProgressCallback progress = nullptr;
     ENetHttpDownloadCallback doneCb = nullptr;
     std::atomic<uint64_t> bytesDone{0}, bytesTotal{0};
@@ -961,7 +959,7 @@ int dl_on_data(void* user, const uint8_t* data, size_t len) {
 }
 
 void run_download(ENetHttpRequest* req) {
-    ENetHttpDownloadHttpResult& out = req->dlRes;
+    ENetHttpDownloadResult& out = req->dlRes;
     memset(&out, 0, sizeof(out));
     uint8_t expect[32];
     bool haveHash = !req->dlSha.empty() && parse_hex_sha256(req->dlSha, expect);

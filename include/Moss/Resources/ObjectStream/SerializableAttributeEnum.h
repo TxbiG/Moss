@@ -24,7 +24,7 @@ inline void AddSerializableAttributeEnum(RTTI &inRTTI, uint32_t inOffset, const 
 		},
 		[](int inArrayDepth, EOSDataType inDataType, [[maybe_unused]] const char *inClassName)
 		{
-			return inArrayDepth == 0 && inDataType == EOSDataType::T_uint32;
+			return inArrayDepth == 0 && inDataType == EOSDataType::T_uint32_t;
 		},
 		[](IObjectStreamIn &ioStream, void *inObject)
 		{
@@ -44,7 +44,7 @@ inline void AddSerializableAttributeEnum(RTTI &inRTTI, uint32_t inOffset, const 
 		},
 		[](IObjectStreamOut &ioStream)
 		{
-			ioStream.WriteDataType(EOSDataType::T_uint32);
+			ioStream.WriteDataType(EOSDataType::T_uint32_t);
 		}));
 }
 

@@ -1,13 +1,39 @@
 // win32_speaker.cpp
 #include "win32_audio.h"
 
+#include <Windows.h>
 #include <mmdeviceapi.h>
 #include <Functiondiscoverykeys_devpkey.h>
 #include <xaudio2.h>
+#include <cstddef>
 #include <string>
 #include <vector>
 
 #pragma comment(lib, "winmm.lib")
+
+// Convert a Windows UTF-16 device name to UTF-8 without narrowing wchar_t values.
+static std::string Moss_WideToUtf8(const wchar_t* value) {
+    if (!value || *value == L'\0') {
+        return {};
+    }
+
+    const int required = WideCharToMultiByte(
+        CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
+    if (required <= 0) {
+        return {};
+    }
+
+    std::string result(static_cast<std::size_t>(required), '\0');
+    const int converted = WideCharToMultiByte(
+        CP_UTF8, 0, value, -1, result.data(), required, nullptr, nullptr);
+    if (converted <= 0) {
+        return {};
+    }
+
+    // The conversion count includes the terminating null character.
+    result.resize(static_cast<std::size_t>(converted - 1));
+    return result;
+}
 
 // -----------------------------
 // Speaker device representation
@@ -122,7 +148,7 @@ void Moss_EnumerateSpeakers() {
 
         Moss_SpeakerDevice speaker{};
         speaker.id = static_cast<int>(i);
-        speaker.name = std::string(varName.pwszVal, varName.pwszVal + wcslen(varName.pwszVal));
+        speaker.name = Moss_WideToUtf8(varName.pwszVal);
         speaker.deviceId = id;
 
         g_SpeakerDevices.push_back(speaker);
