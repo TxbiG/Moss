@@ -39,9 +39,8 @@ static int pads_fd[4] = { -1, -1, -1, -1 };
 
 Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Monitor* monitor, Moss_Window* share) {
 
-    Moss_Window* window = (Moss_Window*)calloc(1, sizeof(Moss_Window));
-    //Moss_Window* window = new (std::nothrow) Moss_Window{};
-    if (!window) return NULL;
+    Moss_Window* window = new (std::nothrow) Moss_Window{};
+    if (!window) { return nullptr; }
 
     XSetWindowAttributes swa = {0};
     swa.event_mask = ExposureMask | KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | StructureNotifyMask;
@@ -64,22 +63,35 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     };
 
     GLXFBConfig* fbc = x11.glx.ChooseFBConfig(x11.display, x11.screen, attribs, &fbcount);
-    if (!fbc || fbcount == 0) goto fail;
+    if (!fbc || fbcount == 0) { 
+        if (fbc) XFree(fbc);
+        delete window;
+        return nullptr; 
+    }
 
     GLXFBConfig chosenFbc = fbc[0];
     XFree(fbc); // Free the array immediately so it never leaks!
 
     window->visual = x11.glx.GetVisualFromFBConfig(x11.display, chosenFbc);
-    if (!window->visual) goto fail;
+    if (!window->visual) { 
+        delete window;
+        return nullptr;
+    }
 
     window->colormap = XCreateColormap(x11.display, x11.root, window->visual->visual, AllocNone);
     swa.colormap = window->colormap;
 
     window->handle = XCreateWindow(x11.display, x11.root, 0, 0, width, height, 0, window->visual->depth, InputOutput, window->visual->visual, CWColormap | CWEventMask, &swa);
-    if (!window->handle) goto fail;
+    if (!window->handle) { 
+        Moss_TerminateWindow(window);
+        return nullptr; 
+    }
 
     window->glxWindow = x11.glx.CreateWindow(x11.display, chosenFbc, window->handle, NULL);
-    if (!window->glxWindow) goto fail;
+    if (!window->glxWindow) { 
+        Moss_TerminateWindow(window);
+        return nullptr;
+     }
 
     int contextAttribs[] = {
         GLX_CONTEXT_MAJOR_VERSION_ARB, 4,
@@ -89,7 +101,10 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     };
 
     window->glxContext = x11.glx.CreateContextAttribsARB(x11.display, chosenFbc, share ? share->glxContext : NULL, True, contextAttribs);
-    if (!window->glxContext) goto fail;
+    if (!window->glxContext) {
+        Moss_TerminateWindow(window);
+        return nullptr;
+    }
 
     x11.glx.MakeCurrent(x11.display, window->glxWindow, window->glxContext);
 #endif // MOSS_GRAPHICS_OPENGL
@@ -103,7 +118,10 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     swa.colormap = window->colormap;
 
     window->handle = XCreateWindow(x11.display, x11.root, 0, 0, width, height, 0, defaultDepth, InputOutput, defaultVisual, CWColormap | CWEventMask, &swa);
-    if (!window->handle) goto fail;
+    if (!window->handle) {
+        Moss_TerminateWindow(window);
+        return nullptr;
+    }
     // Later, pass x11.display and window->handle to vkCreateXlibSurfaceKHR
 #endif // MOSS_GRAPHICS_VULKAN
 
@@ -147,7 +165,7 @@ void Moss_TerminateWindow(Moss_Window* window) {
     } 
 
     XFlush(x11.display);
-    free(window);
+    delete window;
 }
 
 bool Moss_ShouldWindowClose(Moss_Window* window) { return window ? window->shouldClose : true; }
