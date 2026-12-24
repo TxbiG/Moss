@@ -81,8 +81,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $cache = Get-Content build/CMakeCache.txt -Raw
-          if ($cache -notmatch '(?m)^CROSS_PLATFORM_DETERMINISTIC:BOOL=ON$') {
+          if (-not (Select-String -Path build/CMakeCache.txt -Pattern '^CROSS_PLATFORM_DETERMINISTIC:BOOL=ON$' -Quiet)) {
             Write-Error 'CROSS_PLATFORM_DETERMINISTIC was not enabled in the CMake cache.'
             exit 1
           }

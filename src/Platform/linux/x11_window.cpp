@@ -116,7 +116,6 @@ Moss_Window* Moss_CreateWindow(const char* title, int width, int height, Moss_Mo
     XMapWindow(x11.display, window->handle);
     XFlush(x11.display);
     
-    window->title = title;
     window->width = width;
     window->height = height;
     //window->monitor = monitor;
