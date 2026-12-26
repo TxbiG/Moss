@@ -16,8 +16,35 @@
 #include <vector>
 
 static AudioUnit outputUnit = nullptr;
-std::vector<AudioStream*> g_activeStreams;
-std::mutex audioMutex;
+struct AudioStream;
+inline std::vector<AudioStream*> g_activeStreams;
+inline std::mutex audioMutex;
+
+
+struct AudioStream {
+    AudioQueueRef queue = nullptr;
+    AudioQueueBufferRef buffers[3]{};
+    Wav* wav = nullptr;
+
+    bool playing = false;
+    bool loop = false;
+    float pitch = 1.0f;
+    float playbackRate = 1.0f;
+    float pan = 0.0f;
+    float volume = 1.0f;
+    ChannelID channel = 0;
+    size_t positionInBytes = 0;
+
+    size_t streamPCM(float* out, size_t frames, int numChannels);
+
+    void play();
+    void stop();
+    void setVolume(float value);
+    void setPitch(float value);
+    void setPlaybackRate(float value);
+    void setPan(float value);
+    void setLooping(bool value);
+};
 
 struct Moss_Microphone {
     AudioQueueRef inputQueue = nullptr;
@@ -45,29 +72,6 @@ struct Moss_Microphone {
 
     MicrophoneCallback micCallback = nullptr;
     void* micUserData = nullptr;
-};
-
-struct AudioStream {
-    AudioQueueRef queue = nullptr;
-    AudioQueueBufferRef buffers[3]{};
-    Wav* wav = nullptr;
-
-    bool playing = false;
-    bool loop = false;
-    float pitch = 1.0f;
-    float playbackRate = 1.0f;
-    float pan = 0.0f;
-    float volume = 1.0f;
-    ChannelID channel = 0;
-    size_t positionInBytes = 0;
-
-    void play();
-    void stop();
-    void setVolume(float value);
-    void setPitch(float value);
-    void setPlaybackRate(float value);
-    void setPan(float value);
-    void setLooping(bool value);
 };
 
 struct AudioStream2D {
