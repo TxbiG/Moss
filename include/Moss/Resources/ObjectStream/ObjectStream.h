@@ -12,7 +12,7 @@
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// Base class for object stream input and output streams.
 class MOSS_API ObjectStream : public NonCopyable

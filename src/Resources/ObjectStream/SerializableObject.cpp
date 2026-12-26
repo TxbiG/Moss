@@ -4,7 +4,7 @@
 
 #include <Moss/Resources/ObjectStream/SerializableObject.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 MOSS_IMPLEMENT_SERIALIZABLE_ABSTRACT(SerializableObject)
 {

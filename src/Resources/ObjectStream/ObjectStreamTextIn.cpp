@@ -6,7 +6,7 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStreamTextIn.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 ObjectStreamTextIn::ObjectStreamTextIn(istream &inStream) : ObjectStreamIn(inStream) { }
 

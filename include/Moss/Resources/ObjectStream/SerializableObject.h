@@ -6,7 +6,7 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStream.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Helper macros

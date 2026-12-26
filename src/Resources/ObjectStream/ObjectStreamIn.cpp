@@ -11,7 +11,7 @@
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryIn.h>
 #include <Moss/Resources/ObjectStream/SerializableObject.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 ObjectStreamIn::ObjectStreamIn(istream &inStream) :
 	mStream(inStream)

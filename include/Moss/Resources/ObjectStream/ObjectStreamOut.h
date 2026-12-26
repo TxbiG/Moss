@@ -15,7 +15,7 @@ MOSS_SUPPRESS_WARNINGS_STD_END
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// ObjectStreamOut contains all logic for writing an object to disk. It is the base
 /// class for the text and binary output streams (ObjectStreamTextOut and ObjectStreamBinaryOut).

@@ -10,7 +10,7 @@
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// Implementation of ObjectStream binary input stream.
 class MOSS_API ObjectStreamBinaryIn : public ObjectStreamIn

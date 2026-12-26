@@ -1000,7 +1000,7 @@ inline bool MossAssertHelper(const char* expr, const char* file, uint32_t line, 
         } \
     } while (0)
 
-#define MOSS_IF_ENABLE_ASSERTS(...)  __VA_ARGS_
+#define MOSS_IF_ENABLE_ASSERTS(...)  __VA_ARGS__
 #else
 	#define MOSS_LOG(msg, ...)  		((void)0)
 	#define MOSS_TRACE(msg, ...)  		((void)0)
@@ -1186,22 +1186,22 @@ static void* Moss_Malloc(size_t size) { return malloc(size); }
 static void Moss_Free(void* ptr) { if (ptr) free(ptr); }
 
 #ifndef MOSS_MALLOC
-    #define MOSS_MALLOC(size)       Moss_Malloc(size)
+    #define MOSS_MALLOC(size)                   Moss_Malloc(size)
 #endif
 #ifndef MOSS_CALLOC
-    #define MOSS_CALLOC(nmemb, size)     calloc(n,sz)
+    #define MOSS_CALLOC(nmemb, size)            calloc(nmemb, size)
 #endif
 #ifndef MOSS_REALLOC
-    #define MOSS_REALLOC(ptr, size)  realloc(ptr,sz)
+    #define MOSS_REALLOC(ptr, size)             realloc(ptr, size)
 #endif
 #ifndef MOSS_FREE
-    #define MOSS_FREE(ptr)       Moss_Free(ptr)
+    #define MOSS_FREE(ptr)                      Moss_Free(ptr)
 #endif
 #ifndef MOSS_ALIGNED_ALLOC
-    #define MOSS_ALIGNED_ALLOC(ptr, alignment, size) aligned_alloc(alignment, alignment*sizeof *ptr);
+    #define MOSS_ALIGNED_ALLOC(alignment, size) MOSS_ALLOC_FN(AlignedAllocate)(size, alignment)
 #endif
 #ifndef MOSS_ALIGNED_FREE
-    #define MOSS_ALIGNED_FREE(mem) aligned_free(void *mem)
+    #define MOSS_ALIGNED_FREE(mem)              MOSS_ALLOC_FN(AlignedFree)(mem)
 #endif
 
 enum class Colorspace {

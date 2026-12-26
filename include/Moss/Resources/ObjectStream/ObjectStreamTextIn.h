@@ -8,7 +8,7 @@
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// Implementation of ObjectStream text input stream.
 class MOSS_API ObjectStreamTextIn : public ObjectStreamIn

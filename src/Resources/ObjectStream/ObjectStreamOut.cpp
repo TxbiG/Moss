@@ -11,7 +11,7 @@
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 ObjectStreamOut::ObjectStreamOut(ostream &inStream) : mStream(inStream) {
 // Add all primitives to the class set

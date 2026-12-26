@@ -6,7 +6,7 @@
 
 #include <Moss/Core/RTTI.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 /// Helper functions to get the underlying RTTI type of a type (so e.g. TArray<sometype> will return sometype)
 template <class T>

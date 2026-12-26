@@ -5,7 +5,7 @@
 #include <Moss/Resources/ObjectStream/TypeDeclarations.h>
 #include <Moss/Variants/Color.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 MOSS_IMPLEMENT_RTTI_OUTSIDE_CLASS(uint8_t)		{ }
 MOSS_IMPLEMENT_RTTI_OUTSIDE_CLASS(uint16_t)		{ }

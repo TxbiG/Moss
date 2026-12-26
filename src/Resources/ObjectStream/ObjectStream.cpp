@@ -6,7 +6,7 @@
 
 #ifdef MOSS_OBJECT_STREAM
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 // Define macro to declare functions for a specific primitive type
 #define MOSS_DECLARE_PRIMITIVE(name)															\

@@ -6,7 +6,7 @@
 
 #include <Moss/Resources/ObjectStream/ObjectStreamBinaryIn.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 ObjectStreamBinaryIn::ObjectStreamBinaryIn(istream &inStream) :
 	ObjectStreamIn(inStream)

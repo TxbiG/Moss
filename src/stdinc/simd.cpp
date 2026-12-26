@@ -3,6 +3,8 @@
 #include <future>
 
 
+MOSS_SUPPRESS_WARNINGS_BEGIN
+
 // ============================================================================
 // Memory Load & Store Operations (Explicit Memory Boundaries)
 // ============================================================================
@@ -152,6 +154,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_b_Or(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_or_si128(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vor_v(a, b);
+#elif defined(MOSS_SIMD_NEON)
+     return vorrq_s32(a, b);
 #else
     Moss_Simd128i r{};
     for (int i = 0; i < 4; ++i) r.v[i] = a.v[i] | b.v[i];
@@ -163,6 +167,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_b_Xor(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_xor_si128(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vxor_v(a, b);
+#elif defined(MOSS_SIMD_NEON)
+    return veorq_s32(a, b);
 #else
     Moss_Simd128i r{};
     for (int i = 0; i < 4; ++i) r.v[i] = a.v[i] ^ b.v[i];
@@ -174,6 +180,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_b_Not(Moss_Simd128i src) {
     return _mm_xor_si128(src, _mm_set1_epi32(-1));
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vnor_v(src, src);
+#elif defined(MOSS_SIMD_NEON)
+    return vmvnq_s32(src);
 #else
     Moss_Simd128i r{};
     for (int i = 0; i < 4; ++i) r.v[i] = ~src.v[i];
@@ -186,6 +194,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_b_AndNot(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_andnot_si128(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vandn_v(a, b);
+#elif defined(MOSS_SIMD_NEON)
+    return vbicq_s32(b, a); // vbic computes (~a) & b with operands reversed
 #else
     Moss_Simd128i r{};
     for (int i = 0; i < 4; ++i) r.v[i] = (~a.v[i]) & b.v[i];
@@ -360,6 +370,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_i_Mul(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_unpacklo_epi32(_mm_shuffle_epi32(tmp1, _MM_SHUFFLE(0, 0, 2, 0)), _mm_shuffle_epi32(tmp2, _MM_SHUFFLE(0, 0, 2, 0)));
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vmul_w(a, b);
+#elif defined(MOSS_SIMD_NEON)
+    return vmulq_s32(a, b);
 #else
     return { { a.v[0] * b.v[0], a.v[1] * b.v[1], a.v[2] * b.v[2], a.v[3] * b.v[3] } };
 #endif
@@ -923,3 +935,6 @@ inline float Moss_Simd_Parallel_DotFloatArray(const float* a, const float* b, si
 
     return total;
 }
+
+
+MOSS_SUPPRESS_WARNINGS_END

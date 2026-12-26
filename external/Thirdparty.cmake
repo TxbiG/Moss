@@ -200,7 +200,7 @@ set(MOSS_OPENXR_AVAILABLE OFF)
 set(MOSS_OPENXR_DIR "${MOSS_EXTERNAL_DIR}/OpenXR-SDK")
 set(MOSS_OPENXR_INCLUDE_DIR "")
 
-if(MOSS_USE_OPENXR AND NOT EMSCRIPTEN)
+if(MOSS_USE_OPENXR AND NOT EMSCRIPTEN AND NOT APPLE)
     set(_MOSS_OPENXR_INCLUDE_DIR "${MOSS_OPENXR_DIR}/include")
 
     if(EXISTS "${_MOSS_OPENXR_INCLUDE_DIR}/openxr/openxr.h" AND
@@ -228,7 +228,7 @@ function(moss_configure_thirdparty target)
 
     # OpenXR SDK loader. Do not just add the headers: the XR code also calls
     # loader functions, so the loader library must be linked.
-    if(MOSS_USE_OPENXR AND MOSS_OPENXR_AVAILABLE AND NOT EMSCRIPTEN)
+    if(MOSS_USE_OPENXR AND MOSS_OPENXR_AVAILABLE AND NOT EMSCRIPTEN AND NOT APPLE)
         set(BUILD_LOADER ON CACHE BOOL "Build the OpenXR loader" FORCE)
         set(BUILD_ALL_EXTENSIONS OFF CACHE BOOL "Build all OpenXR extensions" FORCE)
         set(BUILD_LOADER_WITH_EXCEPTION_HANDLING ON CACHE BOOL "OpenXR loader exception handling" FORCE)

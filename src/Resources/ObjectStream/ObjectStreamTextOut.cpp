@@ -7,7 +7,7 @@
 #include <Moss/Resources/ObjectStream/ObjectStreamTextOut.h>
 #include <Moss/Core/StringTools.h>
 
-MOSS_SUPPRESS_WARNINGS_END
+MOSS_SUPPRESS_WARNINGS_BEGIN
 
 ObjectStreamTextOut::ObjectStreamTextOut(ostream &inStream) :
 	ObjectStreamOut(inStream)
