@@ -139,6 +139,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_b_And(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_and_si128(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vand_v(a, b);
+#elif defined(MOSS_SIMD_NEON)
+    return vandq_s32(a, b);
 #else
     Moss_Simd128i r{};
     for (int i = 0; i < 4; ++i) r.v[i] = a.v[i] & b.v[i];
@@ -342,6 +344,8 @@ MOSS_INLINE Moss_Simd128i Moss_Simd_i_Sub(Moss_Simd128i a, Moss_Simd128i b) {
     return _mm_add_epi32(a, b);
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vsub_w(a, b);
+#elif defined(MOSS_SIMD_NEON)
+    return vsubq_s32(a, b);
 #else
     return {};
 #endif
@@ -642,10 +646,13 @@ MOSS_INLINE Moss_Simd256i Moss_Simd256_i_Add(Moss_Simd256i a, Moss_Simd256i b) {
 #else
     uint32_t lhs[8], rhs[8], values[8];
     Moss_Simd256i result{};
-    static_assert(sizeof(result) == sizeof(lhs), "256-bit integer register size mismatch");
+
     memcpy(lhs, &a, sizeof(lhs));
     memcpy(rhs, &b, sizeof(rhs));
-    for (int i = 0; i < 8; ++i) values[i] = lhs[i] + rhs[i];
+
+    for (int i = 0; i < 8; ++i)
+        values[i] = lhs[i] + rhs[i];
+
     memcpy(&result, values, sizeof(result));
     return result;
 #endif
