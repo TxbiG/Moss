@@ -6,197 +6,8 @@
 #include <cstdlib>
 #include <cstring>
 
-
 Moss_Microphone mic;
 static Moss_Microphone* g_legacyMicrophone = nullptr;
-
-// -----------------------------
-// Moss_Microphone platform data
-// -----------------------------
-struct MacMicData {
-    AudioQueueRef queue;
-    AudioQueueBufferRef buffer;
-    int recording;
-    Moss_Microphone* mic;
-};
-
-// -----------------------------
-// AudioQueue callback
-// -----------------------------
-static void AQInputCallback(void* userData, AudioQueueRef inQ, AudioQueueBufferRef inBuffer,
-                            const AudioTimeStamp* inStartTime, UInt32 inNumPackets,
-                            const AudioStreamPacketDescription* inPacketDesc) {
-    MacMicData* data = (MacMicData*)userData;
-    if (data->recording && data->mic->on_data) {
-        data->mic->on_data(data->mic->user_data, inBuffer->mAudioData, inBuffer->mAudioDataByteSize);
-    }
-    AudioQueueEnqueueBuffer(inQ, inBuffer, 0, NULL);
-}
-
-// -----------------------------
-// Check if microphone is ready
-// -----------------------------
-static bool Moss_IsMicrophoneDeviceReady() {
-    AudioObjectPropertyAddress address = {
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeInput,
-        kAudioObjectPropertyElementMaster
-    };
-
-    UInt32 dataSize = 0;
-    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &address, 0, NULL, &dataSize) != noErr)
-        return false;
-
-    int deviceCount = dataSize / sizeof(AudioDeviceID);
-    AudioDeviceID* devices = (AudioDeviceID*)malloc(dataSize);
-    if (!devices) return false;
-
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, &dataSize, devices) != noErr) {
-        free(devices);
-        return false;
-    }
-
-    for (int i = 0; i < deviceCount; i++) {
-        AudioObjectPropertyAddress deviceAddress = {
-            kAudioDevicePropertyDeviceIsRunning,
-            kAudioObjectPropertyScopeInput,
-            kAudioObjectPropertyElementMaster
-        };
-        UInt32 isRunning = 0;
-        UInt32 size = sizeof(isRunning);
-        if (AudioObjectGetPropertyData(devices[i], &deviceAddress, 0, NULL, &size, &isRunning) == noErr && isRunning) {
-            free(devices);
-            return true;
-        }
-    }
-
-    free(devices);
-    return false;
-}
-
-// -----------------------------
-// Start / Stop capture
-// -----------------------------
-static int mic_start(Moss_Microphone* mic) {
-    MacMicData* data = (MacMicData*)mic->platform_data;
-    data->recording = 1;
-    return AudioQueueStart(data->queue, NULL);
-}
-
-static int mic_stop(Moss_Microphone* mic) {
-    MacMicData* data = (MacMicData*)mic->platform_data;
-    data->recording = 0;
-    return AudioQueueStop(data->queue, false);
-}
-
-// -----------------------------
-// Initialize microphone
-// -----------------------------
-int microphone_init(Moss_Microphone* mic, MicrophoneCallback callback, void* user_data) {
-    if (!mic) return -1;
-
-    memset(mic, 0, sizeof(Moss_Microphone));
-    mic->on_data = callback;
-    mic->user_data = user_data;
-    mic->start = mic_start;
-    mic->stop = mic_stop;
-
-    MacMicData* data = (MacMicData*)calloc(1, sizeof(MacMicData));
-    if (!data) return -1;
-
-    mic->platform_data = data;
-    data->mic = mic;
-
-    AudioStreamBasicDescription format = {0};
-    format.mSampleRate = 44100;
-    format.mFormatID = kAudioFormatLinearPCM;
-    format.mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked;
-    format.mBitsPerChannel = 16;
-    format.mChannelsPerFrame = 1;
-    format.mBytesPerFrame = 2;
-    format.mFramesPerPacket = 1;
-    format.mBytesPerPacket = 2;
-
-    OSStatus status = AudioQueueNewInput(&format, AQInputCallback, data, NULL, kCFRunLoopCommonModes, 0, &data->queue);
-    if (status != noErr) {
-        free(data);
-        mic->platform_data = NULL;
-        return -1;
-    }
-
-    AudioQueueAllocateBuffer(data->queue, 4096, &data->buffer);
-    AudioQueueEnqueueBuffer(data->queue, data->buffer, 0, NULL);
-
-    return 0;
-}
-
-// -----------------------------
-// Free microphone resources
-// -----------------------------
-int microphone_free(Moss_Microphone* mic) {
-    if (mic->platform_data) {
-        MacMicData* data = (MacMicData*)mic->platform_data;
-        AudioQueueStop(data->queue, true);
-        AudioQueueDispose(data->queue, true);
-        free(data);
-        mic->platform_data = NULL;
-    }
-    return 0;
-}
-
-// -----------------------------
-// List microphone devices
-// -----------------------------
-int Moss_MicrophoneListDevices(char*** device_names, int* count) {
-    if (!device_names || !count) return -1;
-
-    UInt32 size = 0;
-    AudioObjectPropertyAddress address = {
-        kAudioHardwarePropertyDevices,
-        kAudioObjectPropertyScopeGlobal,
-        kAudioObjectPropertyElementMaster
-    };
-
-    if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &address, 0, NULL, &size) != noErr)
-        return -1;
-
-    int deviceCount = size / sizeof(AudioDeviceID);
-    AudioDeviceID* devices = (AudioDeviceID*)malloc(size);
-    if (!devices) return -1;
-
-    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &address, 0, NULL, &size, devices) != noErr) {
-        free(devices);
-        return -1;
-    }
-
-    *device_names = (char**)calloc(deviceCount, sizeof(char*));
-    *count = 0;
-
-    for (int i = 0; i < deviceCount; i++) {
-        CFStringRef name = NULL;
-        AudioObjectPropertyAddress nameAddr = {
-            kAudioObjectPropertyName,
-            kAudioObjectPropertyScopeGlobal,
-            kAudioObjectPropertyElementMaster
-        };
-
-        UInt32 nameSize = sizeof(name);
-        if (AudioObjectGetPropertyData(devices[i], &nameAddr, 0, NULL, &nameSize, &name) == noErr && name) {
-            char buf[256];
-            if (CFStringGetCString(name, buf, sizeof(buf), kCFStringEncodingUTF8)) {
-                (*device_names)[*count] = strdup(buf);
-                (*count)++;
-            }
-            CFRelease(name);
-        }
-    }
-
-    free(devices);
-    return 0;
-}
-
-
-/*
 
 static void Moss_ResetMicrophoneBuffer(Moss_Microphone* micHandle, uint32_t ringFrames) {
     if (!micHandle)
@@ -250,7 +61,8 @@ static void Moss_PushMicrophoneFrames(Moss_Microphone* micHandle, const float* f
     }
 }
 
-static void Moss_AudioQueueInputCallback(void* userData, AudioQueueRef queue, AudioQueueBufferRef buffer, const AudioTimeStamp*, UInt32, const AudioStreamPacketDescription*) {
+static void Moss_AudioQueueInputCallback(void* userData, AudioQueueRef queue, AudioQueueBufferRef buffer,
+                                         const AudioTimeStamp*, UInt32, const AudioStreamPacketDescription*) {
     Moss_Microphone* micHandle = static_cast<Moss_Microphone*>(userData);
     if (!micHandle || !micHandle->capturing) {
         AudioQueueEnqueueBuffer(queue, buffer, 0, nullptr);
@@ -277,7 +89,11 @@ static void Moss_EnumerateMicrophonesInto(Moss_Microphone* micHandle) {
         return;
 
     micHandle->microphoneNames.clear();
-    AudioObjectPropertyAddress address = { kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioObjectPropertyAddress address = {
+        kAudioHardwarePropertyDevices,
+        kAudioObjectPropertyScopeGlobal,
+        kAudioObjectPropertyElementMain
+    };
     UInt32 size = 0;
     if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &address, 0, nullptr, &size) != noErr) {
         micHandle->microphoneNames.emplace_back("default");
@@ -291,7 +107,11 @@ static void Moss_EnumerateMicrophonesInto(Moss_Microphone* micHandle) {
     }
 
     for (AudioDeviceID device : devices) {
-        AudioObjectPropertyAddress streamAddress = { kAudioDevicePropertyStreamConfiguration, kAudioObjectPropertyScopeInput, kAudioObjectPropertyElementMain };
+        AudioObjectPropertyAddress streamAddress = {
+            kAudioDevicePropertyStreamConfiguration,
+            kAudioObjectPropertyScopeInput,
+            kAudioObjectPropertyElementMain
+        };
         UInt32 streamSize = 0;
         if (AudioObjectGetPropertyDataSize(device, &streamAddress, 0, nullptr, &streamSize) != noErr || streamSize == 0)
             continue;
@@ -308,7 +128,11 @@ static void Moss_EnumerateMicrophonesInto(Moss_Microphone* micHandle) {
             continue;
 
         CFStringRef name = nullptr;
-        AudioObjectPropertyAddress nameAddress = { kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        AudioObjectPropertyAddress nameAddress = {
+            kAudioObjectPropertyName,
+            kAudioObjectPropertyScopeGlobal,
+            kAudioObjectPropertyElementMain
+        };
         UInt32 nameSize = sizeof(name);
         if (AudioObjectGetPropertyData(device, &nameAddress, 0, nullptr, &nameSize, &name) == noErr && name) {
             char text[256] = {};
@@ -320,6 +144,10 @@ static void Moss_EnumerateMicrophonesInto(Moss_Microphone* micHandle) {
 
     if (micHandle->microphoneNames.empty())
         micHandle->microphoneNames.emplace_back("default");
+}
+
+void Moss_EnumerateMicrophone() {
+    Moss_EnumerateMicrophonesInto(&mic);
 }
 
 uint32_t Moss_MicrophoneGetDeviceCount() {
@@ -356,7 +184,8 @@ Moss_Microphone* Moss_MicrophoneOpen(const Moss_MicrophoneDesc* desc) {
     micHandle->inputFormat.mBytesPerFrame = micHandle->channels * sizeof(float);
     micHandle->inputFormat.mBytesPerPacket = micHandle->inputFormat.mBytesPerFrame;
 
-    OSStatus status = AudioQueueNewInput(&micHandle->inputFormat, Moss_AudioQueueInputCallback, micHandle, nullptr, kCFRunLoopCommonModes, 0, &micHandle->inputQueue);
+    OSStatus status = AudioQueueNewInput(&micHandle->inputFormat, Moss_AudioQueueInputCallback, micHandle,
+                                         nullptr, kCFRunLoopCommonModes, 0, &micHandle->inputQueue);
     if (status != noErr) {
         delete micHandle;
         return nullptr;
@@ -442,10 +271,10 @@ int Moss_AudioMicrophoneID() { return 0; }
 bool Moss_AudioSelectMicrophoneDevice(int id) { return id == 0; }
 const char* Moss_GetMicrophoneDeviceName(int index) { return Moss_MicrophoneGetDeviceName(static_cast<uint32_t>(index)); }
 int Moss_ListMicrophoneDevices() { return static_cast<int>(Moss_MicrophoneGetDeviceCount()); }
-void Moss_AudioMicrophoneSetGain(Microphone*, float gain) { Moss_MicrophoneSetGain(g_legacyMicrophone, gain); }
-int Moss_AudioMicrophoneGetSampleRate(Microphone*) { return static_cast<int>(Moss_MicrophoneGetSampleRate(g_legacyMicrophone)); }
-int Moss_AudioMicrophoneGetChannels(Microphone*) { return static_cast<int>(Moss_MicrophoneGetChannels(g_legacyMicrophone)); }
-void Moss_AudioMicrophoneSetCallback(Microphone*, MicrophoneCallback callback, void* userData) { Moss_MicrophoneSetCallback(g_legacyMicrophone, callback, userData); }
+void Moss_AudioMicrophoneSetGain(Moss_Microphone* microphone, float gain) { Moss_MicrophoneSetGain(microphone ? microphone : g_legacyMicrophone, gain); }
+int Moss_AudioMicrophoneGetSampleRate(Moss_Microphone* microphone) { return static_cast<int>(Moss_MicrophoneGetSampleRate(microphone ? microphone : g_legacyMicrophone)); }
+int Moss_AudioMicrophoneGetChannels(Moss_Microphone* microphone) { return static_cast<int>(Moss_MicrophoneGetChannels(microphone ? microphone : g_legacyMicrophone)); }
+
 static uint32_t Moss_AudioSourceReadMossMicrophone(Moss_AudioSource* src, float* out_samples, uint32_t frames) {
     if (!src || !src->userdata || !out_samples || frames == 0)
         return 0;
@@ -456,20 +285,16 @@ static void Moss_AudioSourceDestroyMossMicrophone(Moss_AudioSource* src) {
     std::free(src);
 }
 
-Moss_AudioSource* Moss_AudioCaptureMossMicrophone(Moss_Microphone* sourceMic) {
-    if (!sourceMic)
+Moss_AudioSource* Moss_AudioCaptureMicrophone(Moss_Microphone* sourceMic) {
+    Moss_Microphone* target = sourceMic ? sourceMic : g_legacyMicrophone;
+    if (!target)
         return nullptr;
     Moss_AudioSource* source = static_cast<Moss_AudioSource*>(std::calloc(1, sizeof(Moss_AudioSource)));
     if (!source)
         return nullptr;
     source->type = MOSS_AUDIO_SOURCE_MICROPHONE;
-    source->userdata = sourceMic;
+    source->userdata = target;
     source->read = Moss_AudioSourceReadMossMicrophone;
     source->destroy = Moss_AudioSourceDestroyMossMicrophone;
     return source;
 }
-
-Moss_AudioSource* Moss_AudioCaptureMicrophone(Microphone*) {
-    return Moss_AudioCaptureMossMicrophone(g_legacyMicrophone);
-}
-*/

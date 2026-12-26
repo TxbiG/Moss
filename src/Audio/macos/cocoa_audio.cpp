@@ -60,25 +60,34 @@ UInt32 GetDefaultOutputDeviceChannelCount() {
     return channelCount;
 }
 
-OSStatus AudioRenderCallback(void* inRefCon, AudioUnitRenderActionFlags* ioActionFlags, const AudioTimeStamp* inTimeStamp, UInt32 inBusNumber, UInt32 inNumberFrames, AudioBufferList* ioData) {
-    AudioStream* stream = static_cast<AudioStream*>(inRefCon); // Use your custom class or context
+OSStatus AudioRenderCallback(void* inRefCon, AudioUnitRenderActionFlags* ioActionFlags,
+                             const AudioTimeStamp* inTimeStamp, UInt32 inBusNumber,
+                             UInt32 inNumberFrames, AudioBufferList* ioData) {
+    (void)inRefCon;
+    (void)ioActionFlags;
+    (void)inTimeStamp;
+    (void)inBusNumber;
 
-    if (!stream || !stream->playing) {
-        // Fill silence
-        for (UInt32 i = 0; i < ioData->mNumberBuffers; ++i)
-            std::memset(ioData->mBuffers[i].mData, 0, ioData->mBuffers[i].mDataByteSize);
+    for (UInt32 i = 0; i < ioData->mNumberBuffers; ++i)
+        std::memset(ioData->mBuffers[i].mData, 0, ioData->mBuffers[i].mDataByteSize);
+
+    std::lock_guard<std::mutex> lock(audioMutex);
+    if (g_activeStreams.empty() || ioData->mNumberBuffers == 0)
         return noErr;
+
+    std::vector<float> mixBuffer(inNumberFrames * 2, 0.0f);
+    for (AudioStream* stream : g_activeStreams) {
+        if (stream && stream->playing)
+            stream->streamPCM(mixBuffer.data(), inNumberFrames, 2);
     }
 
-    // Assume 32-bit float, stereo, non-interleaved
     float* left = static_cast<float*>(ioData->mBuffers[0].mData);
-    float* right = static_cast<float*>(ioData->mBuffers[1].mData);
+    float* right = ioData->mNumberBuffers > 1 ? static_cast<float*>(ioData->mBuffers[1].mData) : nullptr;
 
-    // Fill `inNumberFrames` frames from the Wav's PCM data
     for (UInt32 i = 0; i < inNumberFrames; ++i) {
-        float sample = stream->getNextSample(); // You write this based on your PCM logic
-        left[i] = sample;
-        right[i] = sample;
+        left[i] = mixBuffer[i * 2 + 0];
+        if (right)
+            right[i] = mixBuffer[i * 2 + 1];
     }
 
     return noErr;
@@ -87,7 +96,7 @@ OSStatus AudioRenderCallback(void* inRefCon, AudioUnitRenderActionFlags* ioActio
 int Moss_Init_Audio() {
     AudioComponentDescription desc = {};
     desc.componentType = kAudioUnitType_Output;
-    desc.componentSubType = kAudioUnitSubType_DefaultOutput; // Use HAL for lower-level access
+    desc.componentSubType = kAudioUnitSubType_DefaultOutput;
     desc.componentManufacturer = kAudioUnitManufacturer_Apple;
 
     AudioComponent defaultOutput = AudioComponentFindNext(nullptr, &desc);
@@ -109,13 +118,12 @@ int Moss_Init_Audio() {
     format.mBytesPerFrame = format.mChannelsPerFrame * sizeof(float);
     format.mBytesPerPacket = format.mBytesPerFrame * format.mFramesPerPacket;
 
-    OSStatus status = AudioUnitSetProperty(outputUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, sizeof(format));
+    status = AudioUnitSetProperty(outputUnit, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0, &format, sizeof(format));
     if (status != noErr) { fprintf(stderr, "Failed to set stream format.\n"); }
 
-    // 2. Set the render callback property
     AURenderCallbackStruct callbackStruct = {};
     callbackStruct.inputProc = AudioRenderCallback;
-    callbackStruct.inputProcRefCon = nullptr;  // Or your audio context pointer
+    callbackStruct.inputProcRefCon = nullptr;
 
     status = AudioUnitSetProperty(outputUnit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0, &callbackStruct, sizeof(callbackStruct));
     if (status != noErr) { fprintf(stderr, "Failed to set render callback.\n"); }
@@ -128,24 +136,32 @@ int Moss_Init_Audio() {
     return 1;
 }
 
-void Moss_Terminate_Audio() { if (outputUnit) { AudioOutputUnitStop(outputUnit); AudioUnitUninitialize(outputUnit); AudioComponentInstanceDispose(outputUnit); outputUnit = nullptr; } }
+void Moss_Terminate_Audio() {
+    if (outputUnit) {
+        AudioOutputUnitStop(outputUnit);
+        AudioUnitUninitialize(outputUnit);
+        AudioComponentInstanceDispose(outputUnit);
+        outputUnit = nullptr;
+    }
+}
 
-size_t streamPCM(float* out, size_t frames, int numChannels) {
-    if (!playing || !wav.dataBegin) return 0;
+size_t AudioStream::streamPCM(float* out, size_t frames, int numChannels) {
+    if (!playing || !wav || !wav->dataBegin) return 0;
 
-    size_t bytesPerSample = wav.bitsPerSample / 8;
-    size_t samplesToRead = frames * wav.numChannels;
-    size_t bytesAvailable = wav.dataChunkSize - positionInBytes;
+    size_t bytesPerSample = wav->bitsPerSample / 8;
+    if (bytesPerSample == 0) return 0;
+
+    size_t samplesToRead = frames * wav->numChannels;
+    size_t bytesAvailable = wav->dataChunkSize - positionInBytes;
     size_t samplesAvailable = bytesAvailable / bytesPerSample;
     size_t samplesToCopy = std::min(samplesToRead, samplesAvailable);
 
-    const char* data = wav.dataBegin + positionInBytes;
+    const char* data = wav->dataBegin + positionInBytes;
 
     for (size_t i = 0; i < samplesToCopy; ++i) {
-        int16_t sample = *reinterpret_cast<const int16_t*>(data + i * bytesPerSample); // assuming S16_LE
+        int16_t sample = *reinterpret_cast<const int16_t*>(data + i * bytesPerSample);
         float fsample = (sample / 32768.0f) * volume;
 
-        // Apply pan (simple L/R balance)
         if (numChannels == 2) {
             float left = fsample * (1.0f - pan);
             float right = fsample * (1.0f + pan);
@@ -158,38 +174,23 @@ size_t streamPCM(float* out, size_t frames, int numChannels) {
 
     positionInBytes += samplesToCopy * bytesPerSample;
 
-    if (positionInBytes >= wav.dataChunkSize) {
+    if (positionInBytes >= wav->dataChunkSize) {
         if (loop) {
             positionInBytes = 0;
         } else {
-            stop();
+            playing = false;
         }
     }
 
     return samplesToCopy;
 }
 
+void AudioStream::setVolume(float value) { volume = std::clamp(value, 0.0f, 1.0f); }
+void AudioStream::setPitch(float value) { pitch = std::clamp(value, 0.25f, 4.0f); }
+void AudioStream::setPlaybackRate(float value) { playbackRate = std::clamp(value, 0.25f, 4.0f); setPitch(playbackRate); }
+void AudioStream::setPan(float value) { pan = std::clamp(value, -1.0f, 1.0f); }
+void AudioStream::setLooping(bool value) { loop = value; }
 
-void AudioStream::setVolume(float value) {
-    volume = std::clamp(value, 0.0f, 1.0f);
-}
-
-void AudioStream::setPitch(float value) {
-    pitch = std::clamp(value, 0.25f, 4.0f);
-}
-
-void AudioStream::setPlaybackRate(float value) {
-    playbackRate = std::clamp(value, 0.25f, 4.0f);
-    setPitch(playbackRate);
-}
-
-void AudioStream::setPan(float value) {
-    pan = std::clamp(value, -1.0f, 1.0f);
-}
-
-void AudioStream::setLooping(bool value) {
-    loop = value;
-}
 void AudioStream::play() {
     std::lock_guard<std::mutex> lock(audioMutex);
     if (!playing) {
@@ -201,21 +202,8 @@ void AudioStream::play() {
 void AudioStream::stop() {
     std::lock_guard<std::mutex> lock(audioMutex);
     playing = false;
-    g_activeStreams.erase(std::remove(g_activeStreams.begin(), g_activeStreams.end(), this), activeStreams.end());
+    g_activeStreams.erase(std::remove(g_activeStreams.begin(), g_activeStreams.end(), this), g_activeStreams.end());
 }
-
-
-
-static MicrophoneCallback = nullptr;
-static AudioStreamCallback = nullptr;
-
-
-
-int Moss_Init_Audio();
-
-void Moss_Terminate_Audio();
-
-void Moss_AudioUpdate(float deltaTime);
 
 
 bool Moss_AudioRegisterDecoder(Moss_AudioEncodedFormat format, Moss_AudioDecodeCallback callback, void* userdata) {
@@ -236,7 +224,9 @@ void Moss_AudioSourceDestroy(Moss_AudioSource* source) {
         source->destroy(source);
     }
 }
-Moss_AudioSource* Moss_AudioCaptureMicrophone(Microphone* mic);
+
+
+Moss_AudioSource* Moss_AudioCaptureMicrophone(Moss_Microphone* mic);
 Moss_AudioSource* Moss_AudioCaptureMossMicrophone(Moss_Microphone* mic);
 
 // Effects
@@ -392,16 +382,16 @@ const char* Moss_GetMicrophoneDeviceName(int index);
 int Moss_ListMicrophoneDevices();
 
 
-void Moss_AudioMicrophoneSetGain(Microphone* mic, float gain);
+void Moss_AudioMicrophoneSetGain(Moss_Microphone* mic, float gain);
 
-int Moss_AudioMicrophoneGetSampleRate(Microphone* mic);
+int Moss_AudioMicrophoneGetSampleRate(Moss_Microphone* mic);
 
-int Moss_AudioMicrophoneGetChannels(Microphone* mic);
+int Moss_AudioMicrophoneGetChannels(Moss_Microphone* mic);
 
 
 void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData);
 
-void Moss_AudioMicrophoneSetCallback(Microphone* mic, MicrophoneCallback callback, void* userData);
+void Moss_AudioMicrophoneSetCallback(Moss_Microphone* mic, MicrophoneCallback callback, void* userData);
 
 
 

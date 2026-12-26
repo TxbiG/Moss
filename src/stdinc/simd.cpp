@@ -620,7 +620,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Add(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfadd_d(a, b);
 #elif defined(MOSS_SIMD_NEON)
-    vaddq_f64(a, b);
+    return vaddq_f64(a, b);
 #else
     double lhs[2], rhs[2], values[2];
     Moss_Simd128d result{};
@@ -638,7 +638,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Sub(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfsub_d(a, b);
 #elif defined(MOSS_SIMD_NEON)
-    vsubq_f64(a, b);
+    return vsubq_f64(a, b);
 #else
     double lhs[2], rhs[2], values[2];
     Moss_Simd128d result{};
@@ -656,7 +656,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Mul(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfmul_d(a, b);
 #elif defined(MOSS_SIMD_NEON)
-    vmulq_f64(a, b);
+    return vmulq_f64(a, b);
 #else
     double lhs[2], rhs[2], values[2];
     Moss_Simd128d result{};
@@ -674,7 +674,7 @@ MOSS_INLINE Moss_Simd128d Moss_Simd_d_Div(Moss_Simd128d a, Moss_Simd128d b) {
 #elif defined(MOSS_SIMD_LSX)
     return __lsx_vfdiv_d(a, b);
 #elif defined(MOSS_SIMD_NEON)
-    vdivq_f64(a, b);
+    return vdivq_f64(a, b);
 #else
     double lhs[2], rhs[2], values[2];
     Moss_Simd128d result{};
