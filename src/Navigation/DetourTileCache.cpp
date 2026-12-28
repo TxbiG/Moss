@@ -390,7 +390,7 @@ Moss_RecastStatus Moss_RecastTileCache::addObstacle(const float* pos, const floa
 	
 	ObstacleRequest* req = &m_reqs[m_nreqs++];
 	memset(req, 0, sizeof(ObstacleRequest));
-	req->action = REQUEST_ADD;
+	req->action = static_cast<int>(ObstacleRequestAction::REQUEST_ADD);
 	req->ref = getObstacleRef(ob);
 	
 	if (result)
@@ -419,12 +419,12 @@ Moss_RecastStatus Moss_RecastTileCache::addBoxObstacle(const float* bmin, const 
 	ob->salt = salt;
 	ob->state = DT_OBSTACLE_PROCESSING;
 	ob->type = DT_OBSTACLE_BOX;
-	dtVcopy(ob->box.mMin, bmin);
-	dtVcopy(ob->box.mMax, bmax);
+	dtVcopy(ob->box.bmin, bmin);
+	dtVcopy(ob->box.bmax, bmax);
 	
 	ObstacleRequest* req = &m_reqs[m_nreqs++];
 	memset(req, 0, sizeof(ObstacleRequest));
-	req->action = REQUEST_ADD;
+	req->action = static_cast<int>(ObstacleRequestAction::REQUEST_ADD);
 	req->ref = getObstacleRef(ob);
 	
 	if (result)
@@ -463,7 +463,7 @@ Moss_RecastStatus Moss_RecastTileCache::addBoxObstacle(const float* center, cons
 
 	ObstacleRequest* req = &m_reqs[m_nreqs++];
 	memset(req, 0, sizeof(ObstacleRequest));
-	req->action = REQUEST_ADD;
+	req->action = static_cast<int>(ObstacleRequestAction::REQUEST_ADD);
 	req->ref = getObstacleRef(ob);
 
 	if (result)
@@ -481,7 +481,7 @@ Moss_RecastStatus Moss_RecastTileCache::removeObstacle(const Moss_RecastObstacle
 	
 	ObstacleRequest* req = &m_reqs[m_nreqs++];
 	memset(req, 0, sizeof(ObstacleRequest));
-	req->action = REQUEST_REMOVE;
+	req->action = static_cast<int>(ObstacleRequestAction::REQUEST_REMOVE);
 	req->ref = ref;
 	
 	return DT_SUCCESS;
@@ -546,7 +546,7 @@ Moss_RecastStatus Moss_RecastTileCache::update(const float /*dt*/, Moss_RecastNa
 			if (ob->salt != salt)
 				continue;
 			
-			if (req->action == REQUEST_ADD)
+			if (req->action == static_cast<int>(ObstacleRequestAction::REQUEST_ADD))
 			{
 				// Find touched tiles.
 				float bmin[3], bmax[3];
@@ -567,7 +567,7 @@ Moss_RecastStatus Moss_RecastTileCache::update(const float /*dt*/, Moss_RecastNa
 					}
 				}
 			}
-			else if (req->action == REQUEST_REMOVE)
+			else if (req->action == static_cast<int>(ObstacleRequestAction::REQUEST_REMOVE))
 			{
 				// Prepare to remove obstacle.
 				ob->state = DT_OBSTACLE_REMOVING;
@@ -697,11 +697,11 @@ Moss_RecastStatus Moss_RecastTileCache::buildNavMeshTile(const Moss_RecastCompre
 			if (ob->type == DT_OBSTACLE_CYLINDER)
 			{
 				dtMarkCylinderArea(*bc.layer, tile->header->bmin, m_params.cs, m_params.ch,
-							    ob->cylinder.pos, ob->cylinder.radius, ob->cylinder.height, 0);
+							    reinterpret_cast<const float*>(&ob->cylinder.pos), ob->cylinder.radius, ob->cylinder.height, 0);
 			}
 			else if (ob->type == DT_OBSTACLE_BOX)
 			{
-				dtMarkBoxArea(*bc.layer, tile->header->bmin, m_params.cs, m_params.ch, ob->box.mMin, ob->box.mMax, 0);
+				dtMarkBoxArea(*bc.layer, tile->header->bmin, m_params.cs, m_params.ch, ob->box.bmin, ob->box.bmax, 0);
 			}
 			else if (ob->type == DT_OBSTACLE_ORIENTED_BOX)
 			{
@@ -813,13 +813,13 @@ void Moss_RecastTileCache::getObstacleBounds(const struct Moss_RecastTileCacheOb
 		bmax[2] = cl.pos[2] + cl.radius;
 	}
 	else if (ob->type == DT_OBSTACLE_BOX) {
-		dtVcopy(bmin, ob->box.mMin);
-		dtVcopy(bmax, ob->box.mMax);
+		dtVcopy(bmin, ob->box.bmin);
+		dtVcopy(bmax, ob->box.bmax);
 	}
 	else if (ob->type == DT_OBSTACLE_ORIENTED_BOX) {
-		const OBB3& orientedBox = ob->orientedBox;
+		const dtObstacleOrientedBox& orientedBox = ob->orientedBox;
 
-		float maxr = 1.41f*dtMax(orientedBox.halfExtents[0], orientedBox.halfExtents[2]);
+		const float maxr = 1.41f * dtMax(orientedBox.halfExtents[0], orientedBox.halfExtents[2]);
 		bmin[0] = orientedBox.center[0] - maxr;
 		bmax[0] = orientedBox.center[0] + maxr;
 		bmin[1] = orientedBox.center[1] - orientedBox.halfExtents[1];

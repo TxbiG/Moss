@@ -47,14 +47,14 @@ void dtFree(void* ptr) {
 
 #ifndef RC_DISABLE_ASSERTS
 
-static MOSS_ASSERTFailFunc* sAssertFailFunc = 0;
+static rcAssertFailFunc* sAssertFailFunc = 0;
 
-void MOSS_ASSERTFailSetCustom(MOSS_ASSERTFailFunc *assertFailFunc)
+void MOSS_ASSERTFailSetCustom(rcAssertFailFunc *assertFailFunc)
 {
 	sAssertFailFunc = assertFailFunc;
 }
 
-MOSS_ASSERTFailFunc* MOSS_ASSERTFailGetCustom()
+rcAssertFailFunc* MOSS_ASSERTFailGetCustom()
 {
 	return sAssertFailFunc;
 }
@@ -403,18 +403,18 @@ static int createBVTree(Moss_RecastNavMeshCreateParams* params, Moss_RecastBVNod
 
 			for (int j = 1; j < ndv; j++)
 			{
-				min(bmin, &dv[j * 3]);
-				max(bmax, &dv[j * 3]);
+				rcVmin(bmin, &dv[j * 3]);
+				rcVmax(bmax, &dv[j * 3]);
 			}
 
 			// BV-tree uses cs for all dimensions
-			it.bmin[0] = (unsigned short)Clamp((int)((bmin[0] - params->bmin[0])*quantFactor), 0, 0xffff);
-			it.bmin[1] = (unsigned short)Clamp((int)((bmin[1] - params->bmin[1])*quantFactor), 0, 0xffff);
-			it.bmin[2] = (unsigned short)Clamp((int)((bmin[2] - params->bmin[2])*quantFactor), 0, 0xffff);
+			it.bmin[0] = (unsigned short)rcClamp((int)((bmin[0] - params->bmin[0])*quantFactor), 0, 0xffff);
+			it.bmin[1] = (unsigned short)rcClamp((int)((bmin[1] - params->bmin[1])*quantFactor), 0, 0xffff);
+			it.bmin[2] = (unsigned short)rcClamp((int)((bmin[2] - params->bmin[2])*quantFactor), 0, 0xffff);
 
-			it.bmax[0] = (unsigned short)Clamp((int)((bmax[0] - params->bmin[0])*quantFactor), 0, 0xffff);
-			it.bmax[1] = (unsigned short)Clamp((int)((bmax[1] - params->bmin[1])*quantFactor), 0, 0xffff);
-			it.bmax[2] = (unsigned short)Clamp((int)((bmax[2] - params->bmin[2])*quantFactor), 0, 0xffff);
+			it.bmax[0] = (unsigned short)rcClamp((int)((bmax[0] - params->bmin[0])*quantFactor), 0, 0xffff);
+			it.bmax[1] = (unsigned short)rcClamp((int)((bmax[1] - params->bmin[1])*quantFactor), 0, 0xffff);
+			it.bmax[2] = (unsigned short)rcClamp((int)((bmax[2] - params->bmin[2])*quantFactor), 0, 0xffff);
 		}
 		else
 		{
@@ -1252,7 +1252,7 @@ Moss_RecastStatus Moss_RecastNavMesh::init(const Moss_RecastNavMeshParams* param
 	m_saltBits = min((unsigned int)31, 32 - m_tileBits - m_polyBits);
 
 	if (m_saltBits < 10)
-		return 0
+		return 0;
 #endif
 	
 	return DT_SUCCESS;
@@ -1427,8 +1427,8 @@ void Moss_RecastNavMesh::connectExtLinks(Moss_RecastMeshTile* tile, Moss_RecastM
 						float tmax = (neia[k*2+1]-va[2]) / (vb[2]-va[2]);
 						if (tmin > tmax)
 							Swap(tmin,tmax);
-						link->bmin = (unsigned char)roundf(Clamp(tmin, 0.0f, 1.0f)*255.0f);
-						link->bmax = (unsigned char)roundf(Clamp(tmax, 0.0f, 1.0f)*255.0f);
+						link->bmin = (unsigned char)roundf(rcClamp(tmin, 0.0f, 1.0f)*255.0f);
+						link->bmax = (unsigned char)roundf(rcClamp(tmax, 0.0f, 1.0f)*255.0f);
 					}
 					else if (dir == 2 || dir == 6)
 					{
@@ -1436,8 +1436,8 @@ void Moss_RecastNavMesh::connectExtLinks(Moss_RecastMeshTile* tile, Moss_RecastM
 						float tmax = (neia[k*2+1]-va[0]) / (vb[0]-va[0]);
 						if (tmin > tmax)
 							Swap(tmin,tmax);
-						link->bmin = (unsigned char)roundf(Clamp(tmin, 0.0f, 1.0f)*255.0f);
-						link->bmax = (unsigned char)roundf(Clamp(tmax, 0.0f, 1.0f)*255.0f);
+						link->bmin = (unsigned char)roundf(rcClamp(tmin, 0.0f, 1.0f)*255.0f);
+						link->bmax = (unsigned char)roundf(rcClamp(tmax, 0.0f, 1.0f)*255.0f);
 					}
 				}
 			}
@@ -1612,7 +1612,7 @@ void Moss_RecastNavMesh::baseOffMeshLinks(Moss_RecastMeshTile* tile)
 
 namespace {
 	template<bool onlyBoundary>
-	void closestPointOnDetailEdges(const Moss_RecastMeshTile* tile, const Moss_RecastPoly* poly, const float* pos, Vec3 closest) {
+	void closestPointOnDetailEdges(const Moss_RecastMeshTile* tile, const Moss_RecastPoly* poly, const float* pos, float* closest) {
 		const unsigned int ip = (unsigned int)(poly - tile->polys);
 		const Moss_RecastPolyDetail* pd = &tile->detailMeshes[ip];
 
@@ -1659,7 +1659,7 @@ namespace {
 			}
 		}
 
-		closest.Lerp(pmin, pmax, tmin);
+		dtVlerp(closest, pmin, pmax, tmin);
 	}
 }
 
@@ -1714,7 +1714,7 @@ bool Moss_RecastNavMesh::getPolyHeight(const Moss_RecastMeshTile* tile, const Mo
 	return true;
 }
 
-void Moss_RecastNavMesh::closestPointOnPoly(dtPolyRef ref, const float* pos, Vec3* closest, bool* posOverPoly) const {
+void Moss_RecastNavMesh::closestPointOnPoly(dtPolyRef ref, const float* pos, float* closest, bool* posOverPoly) const {
 	const Moss_RecastMeshTile* tile = 0;
 	const Moss_RecastPoly* poly = 0;
 	getTileAndPolyByRefUnsafe(ref, &tile, &poly);
@@ -1735,7 +1735,7 @@ void Moss_RecastNavMesh::closestPointOnPoly(dtPolyRef ref, const float* pos, Vec
 		const float* v1 = &tile->verts[poly->verts[1]*3];
 		float t;
 		dtDistancePtSegSqr2D(pos, v0, v1, t);
-		closest->Lerp(v0, v1, t);
+		dtVlerp(closest, v0, v1, t);
 		return;
 	}
 
@@ -1805,12 +1805,12 @@ int Moss_RecastNavMesh::queryPolygonsInTile(const Moss_RecastMeshTile* tile, con
 		// Calculate quantized box
 		unsigned short bmin[3], bmax[3];
 		// Clamp query box to world box.
-		float minx = Clamp(qmin[0], tbmin[0], tbmax[0]) - tbmin[0];
-		float miny = Clamp(qmin[1], tbmin[1], tbmax[1]) - tbmin[1];
-		float minz = Clamp(qmin[2], tbmin[2], tbmax[2]) - tbmin[2];
-		float maxx = Clamp(qmax[0], tbmin[0], tbmax[0]) - tbmin[0];
-		float maxy = Clamp(qmax[1], tbmin[1], tbmax[1]) - tbmin[1];
-		float maxz = Clamp(qmax[2], tbmin[2], tbmax[2]) - tbmin[2];
+		float minx = rcClamp(qmin[0], tbmin[0], tbmax[0]) - tbmin[0];
+		float miny = rcClamp(qmin[1], tbmin[1], tbmax[1]) - tbmin[1];
+		float minz = rcClamp(qmin[2], tbmin[2], tbmax[2]) - tbmin[2];
+		float maxx = rcClamp(qmax[0], tbmin[0], tbmax[0]) - tbmin[0];
+		float maxy = rcClamp(qmax[1], tbmin[1], tbmax[1]) - tbmin[1];
+		float maxz = rcClamp(qmax[2], tbmin[2], tbmax[2]) - tbmin[2];
 		// Quantize
 		bmin[0] = (unsigned short)(qfac * minx) & 0xfffe;
 		bmin[1] = (unsigned short)(qfac * miny) & 0xfffe;
@@ -1862,8 +1862,8 @@ int Moss_RecastNavMesh::queryPolygonsInTile(const Moss_RecastMeshTile* tile, con
 			for (int j = 1; j < p->vertCount; ++j)
 			{
 				v = &tile->verts[p->verts[j]*3];
-				min(bmin, v);
-				max(bmax, v);
+				rcVmin(bmin, v);
+				rcVmax(bmax, v);
 			}
 			if (dtOverlapBounds(qmin,qmax, bmin,bmax))
 			{
@@ -1905,7 +1905,7 @@ Moss_RecastStatus Moss_RecastNavMesh::addTile(unsigned char* data, int dataSize,
 	// Do not allow adding more polygons than specified in the NavMesh's maxPolys constraint.
 	// Otherwise, the poly ID cannot be represented with the given number of bits.
 	if (m_polyBits < dtIlog2(dtNextPow2((unsigned int)header->polyCount)))
-		return 0
+		return 0;
 #endif
 		
 	// Make sure the location is free.
@@ -2185,9 +2185,9 @@ Moss_RecastStatus Moss_RecastNavMesh::getTileAndPolyByRef(const dtPolyRef ref, c
 	if (!ref) return DT_FAILURE;
 	unsigned int salt, it, ip;
 	decodePolyId(ref, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
-	if (ip >= (unsigned int)m_tiles[it].header->polyCount) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
+	if (ip >= (unsigned int)m_tiles[it].header->polyCount) return 0;
 	*tile = &m_tiles[it];
 	*poly = &m_tiles[it].polys[ip];
 	return DT_SUCCESS;
@@ -2226,14 +2226,14 @@ bool Moss_RecastNavMesh::isValidPolyRef(dtPolyRef ref) const
 Moss_RecastStatus Moss_RecastNavMesh::removeTile(Moss_RecastTileRef ref, unsigned char** data, int* dataSize)
 {
 	if (!ref)
-		return 0
+		return 0;
 	unsigned int tileIndex = decodePolyIdTile((dtPolyRef)ref);
 	unsigned int tileSalt = decodePolyIdSalt((dtPolyRef)ref);
 	if ((int)tileIndex >= m_maxTiles)
-		return 0
+		return 0;
 	Moss_RecastMeshTile* tile = &m_tiles[tileIndex];
 	if (tile->salt != tileSalt)
-		return 0
+		return 0;
 	
 	// Remove tile from hash lookup.
 	int h = computeTileHash(tile->header->x,tile->header->y,m_tileLutMask);
@@ -2410,7 +2410,7 @@ Moss_RecastStatus Moss_RecastNavMesh::restoreTileState(Moss_RecastMeshTile* tile
 	// Make sure there is enough space to store the state.
 	const int sizeReq = getTileStateSize(tile);
 	if (maxDataSize < sizeReq)
-		return 0
+		return 0;
 	
 	const dtTileState* tileState = dtGetThenAdvanceBufferPointer<const dtTileState>(data, dtAlign4(sizeof(dtTileState)));
 	const dtPolyState* polyStates = dtGetThenAdvanceBufferPointer<const dtPolyState>(data, dtAlign4(sizeof(dtPolyState) * tile->header->polyCount));
@@ -2421,7 +2421,7 @@ Moss_RecastStatus Moss_RecastNavMesh::restoreTileState(Moss_RecastMeshTile* tile
 	if (tileState->version != DT_NAVMESH_STATE_VERSION)
 		return DT_FAILURE | DT_WRONG_VERSION;
 	if (tileState->ref != getTileRef(tile))
-		return 0
+		return 0;
 	
 	// Restore per poly state.
 	for (int i = 0; i < tile->header->polyCount; ++i)
@@ -2451,10 +2451,10 @@ Moss_RecastStatus Moss_RecastNavMesh::getOffMeshConnectionPolyEndPoints(dtPolyRe
 	
 	// Get current polygon
 	decodePolyId(polyRef, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
 	const Moss_RecastMeshTile* tile = &m_tiles[it];
-	if (ip >= (unsigned int)tile->header->polyCount) return 0
+	if (ip >= (unsigned int)tile->header->polyCount) return 0;
 	const Moss_RecastPoly* poly = &tile->polys[ip];
 
 	// Make sure that the current poly is indeed off-mesh link.
@@ -2515,10 +2515,10 @@ Moss_RecastStatus Moss_RecastNavMesh::setPolyFlags(dtPolyRef ref, unsigned short
 	if (!ref) return DT_FAILURE;
 	unsigned int salt, it, ip;
 	decodePolyId(ref, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
 	Moss_RecastMeshTile* tile = &m_tiles[it];
-	if (ip >= (unsigned int)tile->header->polyCount) return 0
+	if (ip >= (unsigned int)tile->header->polyCount) return 0;
 	Moss_RecastPoly* poly = &tile->polys[ip];
 	
 	// Change flags.
@@ -2532,10 +2532,10 @@ Moss_RecastStatus Moss_RecastNavMesh::getPolyFlags(dtPolyRef ref, unsigned short
 	if (!ref) return DT_FAILURE;
 	unsigned int salt, it, ip;
 	decodePolyId(ref, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
 	const Moss_RecastMeshTile* tile = &m_tiles[it];
-	if (ip >= (unsigned int)tile->header->polyCount) return 0
+	if (ip >= (unsigned int)tile->header->polyCount) return 0;
 	const Moss_RecastPoly* poly = &tile->polys[ip];
 
 	*resultFlags = poly->flags;
@@ -2548,10 +2548,10 @@ Moss_RecastStatus Moss_RecastNavMesh::setPolyArea(dtPolyRef ref, unsigned char a
 	if (!ref) return DT_FAILURE;
 	unsigned int salt, it, ip;
 	decodePolyId(ref, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
 	Moss_RecastMeshTile* tile = &m_tiles[it];
-	if (ip >= (unsigned int)tile->header->polyCount) return 0
+	if (ip >= (unsigned int)tile->header->polyCount) return 0;
 	Moss_RecastPoly* poly = &tile->polys[ip];
 	
 	poly->setArea(area);
@@ -2564,10 +2564,10 @@ Moss_RecastStatus Moss_RecastNavMesh::getPolyArea(dtPolyRef ref, unsigned char* 
 	if (!ref) return DT_FAILURE;
 	unsigned int salt, it, ip;
 	decodePolyId(ref, salt, it, ip);
-	if (it >= (unsigned int)m_maxTiles) return 0
-	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0
+	if (it >= (unsigned int)m_maxTiles) return 0;
+	if (m_tiles[it].salt != salt || m_tiles[it].header == 0) return 0;
 	const Moss_RecastMeshTile* tile = &m_tiles[it];
-	if (ip >= (unsigned int)tile->header->polyCount) return 0
+	if (ip >= (unsigned int)tile->header->polyCount) return 0;
 	const Moss_RecastPoly* poly = &tile->polys[ip];
 	
 	*resultArea = poly->getArea();
@@ -2682,8 +2682,8 @@ bool dtIntersectSegmentPoly2D(const float* p0, const float* p1,
 		Vec3 edge, diff;
 		dtVsub(edge, &verts[i*3], &verts[j*3]);
 		dtVsub(diff, p0, &verts[j*3]);
-		const float n = edge.Cross(diff);
-		const float d = edge.Cross(diff);
+		const float n = edge.GetX() * diff.GetZ() - edge.GetZ() * diff.GetX();
+		const float d = edge.GetX() * diff.GetZ() - edge.GetZ() * diff.GetX();
 		if (fabsf(d) < EPS) {
 			// S is nearly parallel to this edge
 			if (n < 0)
@@ -2823,10 +2823,10 @@ bool dtDistancePtPolyEdgesSqr(const float* pt, const float* verts, const int nve
 	return c;
 }
 
-static void projectPoly(Vec2* axis, const float* poly, const int npoly, float& rmin, float& rmax) {
-	rmin = rmax = axis.Dot(&poly[0]);
+static void projectPoly(const float* axis, const float* poly, const int npoly, float& rmin, float& rmax) {
+	rmin = rmax = axis[0] * poly[0] + axis[2] * poly[2];
 	for (int i = 1; i < npoly; ++i) {
-		const float d = axis.Dot(&poly[i*3]);
+		const float d = axis[0] * poly[i*3] + axis[2] * poly[i*3 + 2];
 		rmin = min(rmin, d);
 		rmax = max(rmax, d);
 	}
@@ -3039,7 +3039,7 @@ Moss_RecastNavMeshQuery::~Moss_RecastNavMeshQuery() {
 /// This function can be used multiple times.
 Moss_RecastStatus Moss_RecastNavMeshQuery::init(const Moss_RecastNavMesh* nav, const int maxNodes) {
 	if (maxNodes > DT_NULL_IDX || maxNodes > (1 << DT_NODE_PARENT_BITS) - 1)
-		return 0
+		return 0;
 
 	m_nav = nav;
 	
@@ -3093,7 +3093,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findRandomPoint(const Moss_RecastQuer
 	MOSS_ASSERT(m_nav);
 
 	if (!filter || !frand || !randomRef || !randomPt)
-		return 0
+		return 0;
 
 	// Randomly pick one tile. Assume that all tiles cover roughly the same area.
 	const Moss_RecastMeshTile* tile = 0;
@@ -3192,14 +3192,14 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findRandomPointAroundCircle(dtPolyRef
 		maxRadius < 0 || !dtMathIsfinite(maxRadius) ||
 		!filter || !frand || !randomRef || !randomPt)
 	{
-		return 0
+		return 0;
 	}
 	
 	const Moss_RecastMeshTile* startTile = 0;
 	const Moss_RecastPoly* startPoly = 0;
 	m_nav->getTileAndPolyByRefUnsafe(startRef, &startTile, &startPoly);
 	if (!filter->passFilter(startRef, startTile, startPoly))
-		return 0
+		return 0;
 	
 	m_nodePool->clear();
 	m_openList->clear();
@@ -3308,7 +3308,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findRandomPointAroundCircle(dtPolyRef
 			
 			// Cost
 			if (neighbourNode->flags == 0)
-				neighbourNode->pos.Lerp(va, vb, 0.5f);
+				dtVlerp(neighbourNode->pos, va, vb, 0.5f);
 			
 			const float total = bestNode->total + rcVdist(bestNode->pos, neighbourNode->pos);
 			
@@ -3379,7 +3379,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::closestPointOnPoly(dtPolyRef ref, con
 		!pos || !dtVisfinite(pos) ||
 		!closest)
 	{
-		return 0
+		return 0;
 	}
 
 	m_nav->closestPointOnPoly(ref, pos, closest, posOverPoly);
@@ -3397,16 +3397,16 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::closestPointOnPoly(dtPolyRef ref, con
 /// 
 /// @p pos does not have to be within the bounds of the polybon or the navigation mesh.
 /// 
-Moss_RecastStatus Moss_RecastNavMeshQuery::closestPointOnPolyBoundary(dtPolyRef ref, const float* pos, Vec3* closest) const {
+Moss_RecastStatus Moss_RecastNavMeshQuery::closestPointOnPolyBoundary(dtPolyRef ref, const float* pos, float* closest) const {
 	MOSS_ASSERT(m_nav);
 	
 	const Moss_RecastMeshTile* tile = 0;
 	const Moss_RecastPoly* poly = 0;
 	if (dtStatusFailed(m_nav->getTileAndPolyByRef(ref, &tile, &poly)))
-		return 0
+		return 0;
 
 	if (!pos || !dtVisfinite(pos) || !closest)
-		return 0
+		return 0;
 	
 	// Collect vertices.
 	float verts[DT_VERTS_PER_POLYGON*3];	
@@ -3440,7 +3440,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::closestPointOnPolyBoundary(dtPolyRef 
 		}
 		const float* va = &verts[imin*3];
 		const float* vb = &verts[((imin+1)%nv)*3];
-		closest->Lerp(va, vb, edget[imin]);
+		dtVlerp(closest, va, vb, edget[imin]);
 	}
 	
 	return 1;
@@ -3458,10 +3458,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPolyHeight(dtPolyRef ref, const fl
 	const Moss_RecastMeshTile* tile = 0;
 	const Moss_RecastPoly* poly = 0;
 	if (dtStatusFailed(m_nav->getTileAndPolyByRef(ref, &tile, &poly)))
-		return 0
+		return 0;
 
 	if (!pos || !dtVisfinite2D(pos))
-		return 0
+		return 0;
 
 	// We used to return success for offmesh connections, but the
 	// getPolyHeight in DetourNavMesh does not do this, so special
@@ -3478,9 +3478,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPolyHeight(dtPolyRef ref, const fl
 		return DT_SUCCESS;
 	}
 
-	return m_nav->getPolyHeight(tile, poly, pos, height)
-		? DT_SUCCESS
-		: DT_FAILURE | DT_INVALID_PARAM;
+	return m_nav->getPolyHeight(tile, poly, pos, height) ? DT_SUCCESS : (DT_FAILURE | DT_INVALID_PARAM);
 }
 
 class dtFindNearestPolyQuery : public Moss_RecastPolyQuery
@@ -3569,7 +3567,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findNearestPoly(const float* center, 
 	MOSS_ASSERT(m_nav);
 
 	if (!nearestRef)
-		return 0
+		return 0;
 
 	// queryPolygons below will check rest of params
 	
@@ -3612,12 +3610,12 @@ void Moss_RecastNavMeshQuery::queryPolygonsInTile(const Moss_RecastMeshTile* til
 		// Calculate quantized box
 		unsigned short bmin[3], bmax[3];
 		// Clamp query box to world box.
-		float minx = Clamp(qmin[0], tbmin[0], tbmax[0]) - tbmin[0];
-		float miny = Clamp(qmin[1], tbmin[1], tbmax[1]) - tbmin[1];
-		float minz = Clamp(qmin[2], tbmin[2], tbmax[2]) - tbmin[2];
-		float maxx = Clamp(qmax[0], tbmin[0], tbmax[0]) - tbmin[0];
-		float maxy = Clamp(qmax[1], tbmin[1], tbmax[1]) - tbmin[1];
-		float maxz = Clamp(qmax[2], tbmin[2], tbmax[2]) - tbmin[2];
+		float minx = rcClamp(qmin[0], tbmin[0], tbmax[0]) - tbmin[0];
+		float miny = rcClamp(qmin[1], tbmin[1], tbmax[1]) - tbmin[1];
+		float minz = rcClamp(qmin[2], tbmin[2], tbmax[2]) - tbmin[2];
+		float maxx = rcClamp(qmax[0], tbmin[0], tbmax[0]) - tbmin[0];
+		float maxy = rcClamp(qmax[1], tbmin[1], tbmax[1]) - tbmin[1];
+		float maxz = rcClamp(qmax[2], tbmin[2], tbmax[2]) - tbmin[2];
 		// Quantize
 		bmin[0] = (unsigned short)(qfac * minx) & 0xfffe;
 		bmin[1] = (unsigned short)(qfac * miny) & 0xfffe;
@@ -3683,8 +3681,8 @@ void Moss_RecastNavMeshQuery::queryPolygonsInTile(const Moss_RecastMeshTile* til
 			for (int j = 1; j < p->vertCount; ++j)
 			{
 				v = &tile->verts[p->verts[j]*3];
-				min(bmin, v);
-				max(bmax, v);
+				rcVmin(bmin, v);
+				rcVmax(bmax, v);
 			}
 			if (dtOverlapBounds(qmin, qmax, bmin, bmax))
 			{
@@ -3764,7 +3762,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::queryPolygons(const float* center, co
 									   dtPolyRef* polys, int* polyCount, const int maxPolys) const
 {
 	if (!polys || !polyCount || maxPolys < 0)
-		return 0
+		return 0;
 
 	dtCollectPolysQuery collector(polys, maxPolys);
 
@@ -3792,7 +3790,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::queryPolygons(const float* center, co
 		!halfExtents || !dtVisfinite(halfExtents) ||
 		!filter || !query)
 	{
-		return 0
+		return 0;
 	}
 
 	float bmin[3], bmax[3];
@@ -3843,7 +3841,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPath(dtPolyRef startRef, dtPolyRe
 	MOSS_ASSERT(m_openList);
 
 	if (!pathCount)
-		return 0
+		return 0;
 
 	*pathCount = 0;
 	
@@ -3853,7 +3851,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPath(dtPolyRef startRef, dtPolyRe
 		!endPos || !dtVisfinite(endPos) ||
 		!filter || !path || maxPath <= 0)
 	{
-		return 0
+		return 0;
 	}
 
 	if (startRef == endRef)
@@ -3942,9 +3940,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPath(dtPolyRef startRef, dtPolyRe
 			// If the node is visited the first time, calculate node position.
 			if (neighbourNode->flags == 0)
 			{
+				float edgeMid[3];
 				getEdgeMidPoint(bestRef, bestPoly, bestTile,
-								neighbourRef, neighbourPoly, neighbourTile,
-								neighbourNode->pos);
+							neighbourRef, neighbourPoly, neighbourTile, edgeMid);
+				neighbourNode->pos = Float3(edgeMid[0], edgeMid[1], edgeMid[2]);
 			}
 
 			// Calculate cost and heuristic.
@@ -3955,11 +3954,11 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPath(dtPolyRef startRef, dtPolyRe
 			if (neighbourRef == endRef)
 			{
 				// Cost
-				const float curCost = filter->getCost(bestNode->pos, neighbourNode->pos,
+				const float curCost = dtGetCost(filter, bestNode->pos, neighbourNode->pos,
 													  parentRef, parentTile, parentPoly,
 													  bestRef, bestTile, bestPoly,
 													  neighbourRef, neighbourTile, neighbourPoly);
-				const float endCost = filter->getCost(neighbourNode->pos, endPos,
+				const float endCost = dtGetCost(filter, neighbourNode->pos, endPos,
 													  bestRef, bestTile, bestPoly,
 													  neighbourRef, neighbourTile, neighbourPoly,
 													  0, 0, 0);
@@ -3970,7 +3969,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPath(dtPolyRef startRef, dtPolyRe
 			else
 			{
 				// Cost
-				const float curCost = filter->getCost(bestNode->pos, neighbourNode->pos,
+				const float curCost = dtGetCost(filter, bestNode->pos, neighbourNode->pos,
 													  parentRef, parentTile, parentPoly,
 													  bestRef, bestTile, bestPoly,
 													  neighbourRef, neighbourTile, neighbourPoly);
@@ -4098,7 +4097,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::initSlicedFindPath(dtPolyRef startRef
 		!startPos || !dtVisfinite(startPos) ||
 		!endPos || !dtVisfinite(endPos) || !filter)
 	{
-		return 0
+		return 0;
 	}
 
 	// trade quality with performance?
@@ -4251,9 +4250,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::updateSlicedFindPath(const int maxIte
 			// If the node is visited the first time, calculate node position.
 			if (neighbourNode->flags == 0)
 			{
+				float edgeMid[3];
 				getEdgeMidPoint(bestRef, bestPoly, bestTile,
-								neighbourRef, neighbourPoly, neighbourTile,
-								neighbourNode->pos);
+							neighbourRef, neighbourPoly, neighbourTile, edgeMid);
+				neighbourNode->pos = Float3(edgeMid[0], edgeMid[1], edgeMid[2]);
 			}
 			
 			// Calculate cost and heuristic.
@@ -4265,7 +4265,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::updateSlicedFindPath(const int maxIte
 			rayHit.pathCost = rayHit.t = 0;
 			if (tryLOS)
 			{
-				raycast(parentRef, parentNode->pos, neighbourNode->pos, m_query.filter, DT_RAYCAST_USE_COSTS, &rayHit, grandpaRef);
+				float rayStart[3], rayEnd[3];
+				dtVcopy(rayStart, parentNode->pos);
+				dtVcopy(rayEnd, neighbourNode->pos);
+				raycast(parentRef, rayStart, rayEnd, m_query.filter, DT_RAYCAST_USE_COSTS, &rayHit, grandpaRef);
 				foundShortCut = rayHit.t >= 1.0f;
 			}
 
@@ -4278,7 +4281,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::updateSlicedFindPath(const int maxIte
 			else
 			{
 				// No shortcut found.
-				const float curCost = m_query.filter->getCost(bestNode->pos, neighbourNode->pos,
+				const float curCost = dtGetCost(m_query.filter, bestNode->pos, neighbourNode->pos,
 															  parentRef, parentTile, parentPoly,
 															bestRef, bestTile, bestPoly,
 															neighbourRef, neighbourTile, neighbourPoly);
@@ -4288,7 +4291,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::updateSlicedFindPath(const int maxIte
 			// Special case for last node.
 			if (neighbourRef == m_query.endRef)
 			{
-				const float endCost = m_query.filter->getCost(neighbourNode->pos, m_query.endPos,
+				const float endCost = dtGetCost(m_query.filter, neighbourNode->pos, m_query.endPos,
 															  bestRef, bestTile, bestPoly,
 															  neighbourRef, neighbourTile, neighbourPoly,
 															  0, 0, 0);
@@ -4356,12 +4359,12 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::updateSlicedFindPath(const int maxIte
 Moss_RecastStatus Moss_RecastNavMeshQuery::finalizeSlicedFindPath(dtPolyRef* path, int* pathCount, const int maxPath)
 {
 	if (!pathCount)
-		return 0
+		return 0;
 
 	*pathCount = 0;
 
 	if (!path || maxPath <= 0)
-		return 0
+		return 0;
 	
 	if (dtStatusFailed(m_query.status))
 	{
@@ -4410,7 +4413,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::finalizeSlicedFindPath(dtPolyRef* pat
 			{
 				float t, normal[3];
 				int m;
-				status = raycast(node->id, node->pos, next->pos, m_query.filter, &t, normal, path+n, &m, maxPath-n);
+				float rayStart[3], rayEnd[3];
+				dtVcopy(rayStart, node->pos);
+				dtVcopy(rayEnd, next->pos);
+				status = raycast(node->id, rayStart, rayEnd, m_query.filter, &t, normal, path+n, &m, maxPath-n);
 				n += m;
 				// raycast ends on poly boundary and the path might include the next poly boundary.
 				if (path[n-1] == next->id)
@@ -4447,12 +4453,12 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::finalizeSlicedFindPathPartial(const d
 													   dtPolyRef* path, int* pathCount, const int maxPath)
 {
 	if (!pathCount)
-		return 0
+		return 0;
 
 	*pathCount = 0;
 
 	if (!existing || existingSize <= 0 || !path || !pathCount || maxPath <= 0)
-		return 0
+		return 0;
 	
 	if (dtStatusFailed(m_query.status))
 	{
@@ -4511,7 +4517,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::finalizeSlicedFindPathPartial(const d
 			{
 				float t, normal[3];
 				int m;
-				status = raycast(node->id, node->pos, next->pos, m_query.filter, &t, normal, path+n, &m, maxPath-n);
+				float rayStart[3], rayEnd[3];
+				dtVcopy(rayStart, node->pos);
+				dtVcopy(rayEnd, next->pos);
+				status = raycast(node->id, rayStart, rayEnd, m_query.filter, &t, normal, path+n, &m, maxPath-n);
 				n += m;
 				// raycast ends on poly boundary and the path might include the next poly boundary.
 				if (path[n-1] == next->id)
@@ -4595,13 +4604,13 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::appendPortals(const int startIdx, con
 		const Moss_RecastMeshTile* fromTile = 0;
 		const Moss_RecastPoly* fromPoly = 0;
 		if (dtStatusFailed(m_nav->getTileAndPolyByRef(from, &fromTile, &fromPoly)))
-			return 0
+			return 0;
 		
 		const dtPolyRef to = path[i+1];
 		const Moss_RecastMeshTile* toTile = 0;
 		const Moss_RecastPoly* toPoly = 0;
 		if (dtStatusFailed(m_nav->getTileAndPolyByRef(to, &toTile, &toPoly)))
-			return 0
+			return 0;
 		
 		float left[3], right[3];
 		if (dtStatusFailed(getPortalPoints(from, fromPoly, fromTile, to, toPoly, toTile, left, right)))
@@ -4616,8 +4625,8 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::appendPortals(const int startIdx, con
 		// Append intersection
 		float s, t;
 		if (dtIntersectSegSeg2D(startPos, endPos, left, right, s, t)) {
-			Vec3 pt;
-			pt.Lerp(left,right, t);
+			float pt[3];
+			dtVlerp(pt, left, right, t);
 
 			stat = appendVertex(pt, 0, path[i+1], straightPath, straightPathFlags, straightPathRefs, straightPathCount, maxStraightPath);
 			if (stat != DT_IN_PROGRESS)
@@ -4652,7 +4661,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findStraightPath(const float* startPo
 	MOSS_ASSERT(m_nav);
 
 	if (!straightPathCount)
-		return 0
+		return 0;
 
 	*straightPathCount = 0;
 
@@ -4661,7 +4670,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findStraightPath(const float* startPo
 		!path || pathSize <= 0 || !path[0] ||
 		maxStraightPath <= 0)
 	{
-		return 0
+		return 0;
 	}
 	
 	Moss_RecastStatus stat = 0;
@@ -4669,11 +4678,11 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findStraightPath(const float* startPo
 	// TODO: Should this be callers responsibility?
 	float closestStartPos[3];
 	if (dtStatusFailed(closestPointOnPolyBoundary(path[0], startPos, closestStartPos)))
-		return 0
+		return 0;
 
 	float closestEndPos[3];
 	if (dtStatusFailed(closestPointOnPolyBoundary(path[pathSize-1], endPos, closestEndPos)))
-		return 0
+		return 0;
 	
 	// Add start point.
 	stat = appendVertex(closestStartPos, DT_STRAIGHTPATH_START, path[0],
@@ -4716,7 +4725,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findStraightPath(const float* startPo
 					if (dtStatusFailed(closestPointOnPolyBoundary(path[i], endPos, closestEndPos)))
 					{
 						// This should only happen when the first polygon is invalid.
-						return 0
+						return 0;
 					}
 
 					// Apeend portals along the current straight path segment.
@@ -4903,7 +4912,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::moveAlongSurface(dtPolyRef startRef, 
 	MOSS_ASSERT(m_tinyNodePool);
 
 	if (!visitedCount)
-		return 0
+		return 0;
 
 	*visitedCount = 0;
 
@@ -4913,7 +4922,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::moveAlongSurface(dtPolyRef startRef, 
 		!filter || !resultPos || !visited ||
 		maxVisitedSize <= 0)
 	{
-		return 0
+		return 0;
 	}
 	
 	Moss_RecastStatus status = DT_SUCCESS;
@@ -4938,9 +4947,9 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::moveAlongSurface(dtPolyRef startRef, 
 	dtVcopy(bestPos, startPos);
 	
 	// Search constraints
-	Vec3 searchPos, searchRadSqr;
-	searchPos.Lerp(startPos, endPos, 0.5f)
-	searchRadSqr = Sqr(rcVdist(startPos, endPos)/2.0f + 0.001f);
+	float searchPos[3];
+	dtVlerp(searchPos, startPos, endPos, 0.5f);
+	const float searchRadSqr = Sqr(rcVdist(startPos, endPos)/2.0f + 0.001f);
 	
 	float verts[DT_VERTS_PER_POLYGON*3];
 	
@@ -5023,7 +5032,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::moveAlongSurface(dtPolyRef startRef, 
 				if (distSqr < bestDist)
 				{
                     // Update nearest distance.
-					bestPos.Lerp(vj, vi, tseg);
+					dtVlerp(bestPos, vj, vi, tseg);
 					bestDist = distSqr;
 					bestNode = curNode;
 				}
@@ -5107,13 +5116,13 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPortalPoints(dtPolyRef from, dtPol
 	const Moss_RecastMeshTile* fromTile = 0;
 	const Moss_RecastPoly* fromPoly = 0;
 	if (dtStatusFailed(m_nav->getTileAndPolyByRef(from, &fromTile, &fromPoly)))
-		return 0
+		return 0;
 	fromType = fromPoly->getType();
 
 	const Moss_RecastMeshTile* toTile = 0;
 	const Moss_RecastPoly* toPoly = 0;
 	if (dtStatusFailed(m_nav->getTileAndPolyByRef(to, &toTile, &toPoly)))
-		return 0
+		return 0;
 	toType = toPoly->getType();
 		
 	return getPortalPoints(from, fromPoly, fromTile, to, toPoly, toTile, left, right);
@@ -5135,7 +5144,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPortalPoints(dtPolyRef from, const
 		}
 	}
 	if (!link)
-		return 0
+		return 0;
 	
 	// Handle off-mesh connections.
 	if (fromPoly->getType() == DT_POLYTYPE_OFFMESH_CONNECTION)
@@ -5151,7 +5160,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPortalPoints(dtPolyRef from, const
 				return DT_SUCCESS;
 			}
 		}
-		return 0
+		return 0;
 	}
 	
 	if (toPoly->getType() == DT_POLYTYPE_OFFMESH_CONNECTION)
@@ -5166,7 +5175,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPortalPoints(dtPolyRef from, const
 				return DT_SUCCESS;
 			}
 		}
-		return 0
+		return 0;
 	}
 	
 	// Find portal vertices.
@@ -5185,8 +5194,8 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPortalPoints(dtPolyRef from, const
 			const float s = 1.0f/255.0f;
 			const float tmin = link->bmin*s;
 			const float tmax = link->bmax*s;
-			left.Lerp(&fromTile->verts[v0*3], &fromTile->verts[v1*3], tmin);
-			right.Lerp(&fromTile->verts[v0*3], &fromTile->verts[v1*3], tmax);
+			dtVlerp(left, &fromTile->verts[v0*3], &fromTile->verts[v1*3], tmin);
+			dtVlerp(right, &fromTile->verts[v0*3], &fromTile->verts[v1*3], tmax);
 		}
 	}
 	
@@ -5199,7 +5208,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getEdgeMidPoint(dtPolyRef from, dtPol
 	float left[3], right[3];
 	unsigned char fromType, toType;
 	if (dtStatusFailed(getPortalPoints(from, to, left,right, fromType, toType)))
-		return 0
+		return 0;
 	mid[0] = (left[0]+right[0])*0.5f;
 	mid[1] = (left[1]+right[1])*0.5f;
 	mid[2] = (left[2]+right[2])*0.5f;
@@ -5212,7 +5221,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getEdgeMidPoint(dtPolyRef from, const
 {
 	float left[3], right[3];
 	if (dtStatusFailed(getPortalPoints(from, fromPoly, fromTile, to, toPoly, toTile, left, right)))
-		return 0
+		return 0;
 	mid[0] = (left[0]+right[0])*0.5f;
 	mid[1] = (left[1]+right[1])*0.5f;
 	mid[2] = (left[2]+right[2])*0.5f;
@@ -5324,7 +5333,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::raycast(dtPolyRef startRef, const flo
 	MOSS_ASSERT(m_nav);
 
 	if (!hit)
-		return 0
+		return 0;
 
 	hit->t = 0;
 	hit->pathCount = 0;
@@ -5336,7 +5345,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::raycast(dtPolyRef startRef, const flo
 		!endPos || !dtVisfinite(endPos) ||
 		!filter ||
 		(prevRef && !m_nav->isValidPolyRef(prevRef))) {
-		return 0
+		return 0;
 	}
 	
 	float dir[3], curPos[3], lastPos[3];
@@ -5400,7 +5409,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::raycast(dtPolyRef startRef, const flo
 			
 			// add the cost
 			if (options & DT_RAYCAST_USE_COSTS)
-				hit->pathCost += filter->getCost(curPos, endPos, prevRef, prevTile, prevPoly, curRef, tile, poly, curRef, tile, poly);
+				hit->pathCost += dtGetCost(filter, curPos, endPos, prevRef, prevTile, prevPoly, curRef, tile, poly, curRef, tile, poly);
 			return status;
 		}
 
@@ -5493,7 +5502,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::raycast(dtPolyRef startRef, const flo
 			float s = Sqr(eDir[0]) > Sqr(eDir[2]) ? diff[0] / eDir[0] : diff[2] / eDir[2];
 			curPos[1] = e1[1] + eDir[1] * s;
 
-			hit->pathCost += filter->getCost(lastPos, curPos, prevRef, prevTile, prevPoly, curRef, tile, poly, nextRef, nextTile, nextPoly);
+			hit->pathCost += dtGetCost(filter, lastPos, curPos, prevRef, prevTile, prevPoly, curRef, tile, poly, nextRef, nextTile, nextPoly);
 		}
 
 		if (!nextRef) {
@@ -5509,7 +5518,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::raycast(dtPolyRef startRef, const flo
 			hit->hitNormal[0] = dz;
 			hit->hitNormal[1] = 0;
 			hit->hitNormal[2] = -dx;
-			hit->hitNormal.Normalized();
+			rcVnormalize(hit->hitNormal);
 			
 			hit->pathCount = n;
 			return status;
@@ -5572,11 +5581,11 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPolysAroundCircle(dtPolyRef start
 	MOSS_ASSERT(m_openList);
 
 	if (!resultCount)
-		return 0
+		return 0;
 
 	*resultCount = 0;
 
-	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || radius < 0 || !dtMathIsfinite(radius) || !filter || maxResult < 0) { return 0 }
+	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || radius < 0 || !dtMathIsfinite(radius) || !filter || maxResult < 0) { return 0; }
 	
 	m_nodePool->clear();
 	m_openList->clear();
@@ -5666,9 +5675,9 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPolysAroundCircle(dtPolyRef start
 			
 			// Cost
 			if (neighbourNode->flags == 0)
-				neighbourNode->pos.Lerp(va, vb, 0.5f);
+				dtVlerp(neighbourNode->pos, va, vb, 0.5f);
 			
-			float cost = filter->getCost(
+			float cost = dtGetCost(filter, 
 				bestNode->pos, neighbourNode->pos,
 				parentRef, parentTile, parentPoly,
 				bestRef, bestTile, bestPoly,
@@ -5730,15 +5739,15 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPolysAroundShape(dtPolyRef startR
 	MOSS_ASSERT(m_openList);
 
 	if (!resultCount)
-		return 0
+		return 0;
 
 	*resultCount = 0;
 
-	if (!m_nav->isValidPolyRef(startRef) || !verts || nverts < 3 || !filter || maxResult < 0) { return 0 }
+	if (!m_nav->isValidPolyRef(startRef) || !verts || nverts < 3 || !filter || maxResult < 0) { return 0; }
 	
 	// Validate input
 	if (!startRef || !m_nav->isValidPolyRef(startRef))
-		return 0
+		return 0;
 	
 	m_nodePool->clear();
 	m_openList->clear();
@@ -5837,9 +5846,9 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPolysAroundShape(dtPolyRef startR
 			
 			// Cost
 			if (neighbourNode->flags == 0)
-				neighbourNode->pos.Lerp(va, vb, 0.5f);
+				dtVlerp(neighbourNode->pos, va, vb, 0.5f);
 			
-			float cost = filter->getCost(
+			float cost = dtGetCost(filter, 
 				bestNode->pos, neighbourNode->pos,
 				parentRef, parentTile, parentPoly,
 				bestRef, bestTile, bestPoly,
@@ -5872,14 +5881,14 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findPolysAroundShape(dtPolyRef startR
 
 Moss_RecastStatus Moss_RecastNavMeshQuery::getPathFromDijkstraSearch(dtPolyRef endRef, dtPolyRef* path, int* pathCount, int maxPath) const {
 	if (!m_nav->isValidPolyRef(endRef) || !path || !pathCount || maxPath < 0)
-		return 0
+		return 0;
 
 	*pathCount = 0;
 
 	Moss_RecastNode* endNode;
 	if (m_nodePool->findNodes(endRef, &endNode, 1) != 1 ||
 		(endNode->flags & DT_NODE_CLOSED) == 0)
-		return 0
+		return 0;
 
 	return getPathToNode(endNode, path, pathCount, maxPath);
 }
@@ -5914,11 +5923,11 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findLocalNeighbourhood(dtPolyRef star
 	MOSS_ASSERT(m_tinyNodePool);
 
 	if (!resultCount)
-		return 0
+		return 0;
 
 	*resultCount = 0;
 
-	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || radius < 0 || !dtMathIsfinite(radius) || !filter || maxResult < 0) { return 0 } 
+	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || radius < 0 || !dtMathIsfinite(radius) || !filter || maxResult < 0) { return 0; } 
 
 	static const int MAX_STACK = 48;
 	Moss_RecastNode* stack[MAX_STACK];
@@ -6116,17 +6125,17 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::getPolyWallSegments(dtPolyRef ref, co
 	MOSS_ASSERT(m_nav);
 
 	if (!segmentCount)
-		return 0
+		return 0;
 	
 	*segmentCount = 0;
 
 	const Moss_RecastMeshTile* tile = 0;
 	const Moss_RecastPoly* poly = 0;
 	if (dtStatusFailed(m_nav->getTileAndPolyByRef(ref, &tile, &poly)))
-		return 0
+		return 0;
 
 	if (!filter || !segmentVerts || maxSegments < 0)
-		return 0
+		return 0;
 	
 	int n = 0;
 	static const int MAX_INTERVAL = 16;
@@ -6249,7 +6258,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findDistanceToWall(dtPolyRef startRef
 	MOSS_ASSERT(m_openList);
 	
 	// Validate input
-	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || maxRadius < 0 || !dtMathIsfinite(maxRadius) || !filter || !hitDist || !hitPos || !hitNormal) { return 0 }
+	if (!m_nav->isValidPolyRef(startRef) || !centerPos || !dtVisfinite(centerPos) || maxRadius < 0 || !dtMathIsfinite(maxRadius) || !filter || !hitDist || !hitPos || !hitNormal) { return 0; }
 	
 	m_nodePool->clear();
 	m_openList->clear();
@@ -6375,8 +6384,10 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findDistanceToWall(dtPolyRef startRef
 			
 			// Cost
 			if (neighbourNode->flags == 0) {
+				float edgeMid[3];
 				getEdgeMidPoint(bestRef, bestPoly, bestTile,
-								neighbourRef, neighbourPoly, neighbourTile, neighbourNode->pos);
+							neighbourRef, neighbourPoly, neighbourTile, edgeMid);
+				neighbourNode->pos = Float3(edgeMid[0], edgeMid[1], edgeMid[2]);
 			}
 			
 			const float total = bestNode->total + rcVdist(bestNode->pos, neighbourNode->pos);
@@ -6402,7 +6413,7 @@ Moss_RecastStatus Moss_RecastNavMeshQuery::findDistanceToWall(dtPolyRef startRef
 	
 	// Calc hit normal.
 	dtVsub(hitNormal, centerPos, hitPos);
-	hitNormal.Normalized();
+	rcVnormalize(hitNormal);
 	
 	*hitDist = sqrtf(radiusSqr);
 	

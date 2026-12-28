@@ -47,16 +47,23 @@ static void* rcAllocDefault(size_t size, rcAllocHint) {
 }
 
 static rcAllocFunc* sRecastAllocFunc = rcAllocDefault;
-static rcFreeFunc* sRecastFreeFunc = MOSS_FREE;
+static void rcFreeDefault(void* ptr) {
+	Moss_Free(ptr);
+}
+
+static rcFreeFunc* sRecastFreeFunc = rcFreeDefault;
 
 void rcAllocSetCustom(rcAllocFunc* allocFunc, rcFreeFunc* freeFunc) {
 	sRecastAllocFunc = allocFunc ? allocFunc : rcAllocDefault;
-	sRecastFreeFunc = freeFunc ? freeFunc : MOSS_FREE;
+	sRecastFreeFunc = freeFunc ? freeFunc : rcFreeDefault;
 }
 
 void* rcAlloc(size_t size, rcAllocHint hint) { return sRecastAllocFunc(size, hint); }
 
-void Moss_Free(void* ptr) { if (ptr != NULL) { sRecastFreeFunc(ptr); } }
+static void rcFree(void* ptr) {
+	if (ptr && sRecastFreeFunc)
+		sRecastFreeFunc(ptr);
+}
 
 
 /*													*/
@@ -232,7 +239,7 @@ template<typename T>
 void rcDelete(T* ptr) {
 	if (ptr) {
 		ptr->~T();
-		MOSS_FREE((void*)ptr);
+		rcFree((void*)ptr);
 	}
 }
 } // anonymous namespace
@@ -245,15 +252,15 @@ void rcFreeHeightField(Moss_RecastHeightfield* heightfield) {
 	rcDelete(heightfield);
 }
 
-Moss_RecastHeightfield::Moss_RecastHeightfield() : width(), height(), box(), cs(), ch(), spans(), pools(), freelist() { }
+Moss_RecastHeightfield::Moss_RecastHeightfield() : width(), height(), cs(), ch(), spans(), pools(), freelist() { }
 
 Moss_RecastHeightfield::~Moss_RecastHeightfield() {
 	// Delete span array.
-	MOSS_FREE(spans);
+	rcFree(spans);
 	// Delete span pools.
 	while (pools) {
 		Moss_RecastSpanPool* next = pools->next;
-		MOSS_FREE(pools);
+		rcFree(pools);
 		pools = next;
 	}
 }
@@ -266,14 +273,13 @@ void rcFreeCompactHeightfield(Moss_RecastCompactHeightfield* compactHeightfield)
 	rcDelete(compactHeightfield);
 }
 
-Moss_RecastCompactHeightfield::Moss_RecastCompactHeightfield(): width(), height(), spanCount(), walkableHeight(), walkableClimb(), borderSize()
-, maxDistance(), maxRegions(), box();, cs(), ch(), cells(), spans(), dist(), areas() { }
+Moss_RecastCompactHeightfield::Moss_RecastCompactHeightfield(): width(), height(), spanCount(), walkableHeight(), walkableClimb(), borderSize(), maxDistance(), maxRegions(), cs(), ch(), cells(), spans(), dist(), areas() { }
 
 Moss_RecastCompactHeightfield::~Moss_RecastCompactHeightfield() {
-	MOSS_FREE(cells);
-	MOSS_FREE(spans);
-	MOSS_FREE(dist);
-	MOSS_FREE(areas);
+	rcFree(cells);
+	rcFree(spans);
+	rcFree(dist);
+	rcFree(areas);
 }
 
 Moss_RecastHeightfieldLayerSet* rcAllocHeightfieldLayerSet() {
@@ -286,11 +292,11 @@ Moss_RecastHeightfieldLayerSet::Moss_RecastHeightfieldLayerSet() : layers() , nl
 
 Moss_RecastHeightfieldLayerSet::~Moss_RecastHeightfieldLayerSet() {
 	for (int i = 0; i < nlayers; ++i) {
-		MOSS_FREE(layers[i].heights);
-		MOSS_FREE(layers[i].areas);
-		MOSS_FREE(layers[i].cons);
+		rcFree(layers[i].heights);
+		rcFree(layers[i].areas);
+		rcFree(layers[i].cons);
 	}
-	MOSS_FREE(layers);
+	rcFree(layers);
 }
 
 
@@ -302,14 +308,14 @@ void rcFreeContourSet(Moss_RecastContourSet* contourSet) {
 	rcDelete(contourSet);
 }
 
-Moss_RecastContourSet::Moss_RecastContourSet() : conts(), nconts(), box(), cs(), ch(), width(), height(), borderSize(), maxError() {}
+Moss_RecastContourSet::Moss_RecastContourSet() : conts(), nconts(), cs(), ch(), width(), height(), borderSize(), maxError() {}
 
 Moss_RecastContourSet::~Moss_RecastContourSet() {
 	for (int i = 0; i < nconts; ++i) {
-		MOSS_FREE(conts[i].verts);
-		MOSS_FREE(conts[i].rverts);
+		rcFree(conts[i].verts);
+		rcFree(conts[i].rverts);
 	}
-	MOSS_FREE(conts);
+	rcFree(conts);
 }
 
 Moss_RecastPolyMesh* rcAllocPolyMesh() {
@@ -320,14 +326,14 @@ void rcFreePolyMesh(Moss_RecastPolyMesh* polyMesh) {
 	rcDelete(polyMesh);
 }
 
-Moss_RecastPolyMesh::Moss_RecastPolyMesh() : verts(), polys(), regs(), flags(), areas(), nverts(), npolys(), maxpolys(), nvp(), box(), cs(), ch(), borderSize(), maxEdgeError() { }
+Moss_RecastPolyMesh::Moss_RecastPolyMesh() : verts(), polys(), regs(), flags(), areas(), nverts(), npolys(), maxpolys(), nvp(), cs(), ch(), borderSize(), maxEdgeError() { }
 
 Moss_RecastPolyMesh::~Moss_RecastPolyMesh() {
-	MOSS_FREE(verts);
-	MOSS_FREE(polys);
-	MOSS_FREE(regs);
-	MOSS_FREE(flags);
-	MOSS_FREE(areas);
+	rcFree(verts);
+	rcFree(polys);
+	rcFree(regs);
+	rcFree(flags);
+	rcFree(areas);
 }
 
 Moss_RecastPolyMeshDetail* rcAllocPolyMeshDetail() {
@@ -339,47 +345,48 @@ void rcFreePolyMeshDetail(Moss_RecastPolyMeshDetail* detailMesh) {
 	{
 		return;
 	}
-	MOSS_FREE(detailMesh->meshes);
-	MOSS_FREE(detailMesh->verts);
-	MOSS_FREE(detailMesh->tris);
-	MOSS_FREE(detailMesh);
+	rcFree(detailMesh->meshes);
+	rcFree(detailMesh->verts);
+	rcFree(detailMesh->tris);
+	rcFree(detailMesh);
 }
 
 Moss_RecastPolyMeshDetail::Moss_RecastPolyMeshDetail() : meshes(), verts(), tris(), nmeshes(), nverts(), ntris() { }
 
-inline AABB3 rcCalcBounds(const Float3* verts, int numVerts) {
+AABB3 rcCalcBounds(const Float3* verts, int numVerts) {
     AABB3 bounds;
-    bounds.Reset();
+    bounds.SetEmpty();
 
     for (int i = 0; i < numVerts; ++i)
-        bounds.Encapsulate(verts[i]);
+        bounds.Encapsulate(RVec3(verts[i].x, verts[i].y, verts[i].z));
 
     return bounds;
 }
 
 inline void rcCalcGridSize(const AABB3& bounds, float cellSize, int& sizeX, int& sizeZ) {
-    const Float3 extent = bounds.Max() - bounds.Min();
-    sizeX = static_cast<int>(extent.x / cellSize + 0.5f);
-    sizeZ = static_cast<int>(extent.z / cellSize + 0.5f);
-}
-inline bool rcCreateHeightfield(rcContext* ctx,
-                                Moss_RecastHeightfield& hf,
-                                int sizeX, int sizeZ,
-                                const AABB3& bounds,
-                                float cellSize, float cellHeight)
-{
-    return rcCreateHeightfield(ctx, hf, sizeX, sizeZ,
-                               bounds.Min().Data(),
-                               bounds.Max().Data(),
-                               cellSize, cellHeight);
+    const RVec3 extent = bounds.GetSize();
+    sizeX = static_cast<int>(extent.GetX() / cellSize + 0.5f);
+    sizeZ = static_cast<int>(extent.GetZ() / cellSize + 0.5f);
 }
 
 static void calcTriNormal(const float* v0, const float* v1, const float* v2, float* faceNormal) {
-	float e0[3], e1[3];
-	dtVsub(e0, v1, v0);
-	dtVsub(e1, v2, v0);
-	Cross(faceNormal, e0, e1);
-	faceNormal.Normalized();
+	const float e0x = v1[0] - v0[0];
+	const float e0y = v1[1] - v0[1];
+	const float e0z = v1[2] - v0[2];
+	const float e1x = v2[0] - v0[0];
+	const float e1y = v2[1] - v0[1];
+	const float e1z = v2[2] - v0[2];
+	faceNormal[0] = e0y * e1z - e0z * e1y;
+	faceNormal[1] = e0z * e1x - e0x * e1z;
+	faceNormal[2] = e0x * e1y - e0y * e1x;
+	const float length = sqrtf(faceNormal[0] * faceNormal[0] + faceNormal[1] * faceNormal[1] + faceNormal[2] * faceNormal[2]);
+	if (length > 1.0e-6f) {
+		faceNormal[0] /= length;
+		faceNormal[1] /= length;
+		faceNormal[2] /= length;
+	} else {
+		faceNormal[0] = faceNormal[1] = faceNormal[2] = 0.0f;
+	}
 }
 
 void rcMarkWalkableTriangles(rcContext* context, const float walkableSlopeAngle, const float* verts, const int numVerts,
@@ -387,7 +394,7 @@ void rcMarkWalkableTriangles(rcContext* context, const float walkableSlopeAngle,
 	rcIgnoreUnused(context);
 	rcIgnoreUnused(numVerts);
 
-	const float walkableThr = cosf(walkableSlopeAngle / 180.0f * RC_PI);
+	const float walkableThr = cosf(walkableSlopeAngle / 180.0f * MOSS_PI);
 
 	float norm[3];
 
@@ -407,7 +414,7 @@ void rcClearUnwalkableTriangles(rcContext* context, const float walkableSlopeAng
 	rcIgnoreUnused(numVerts);
 
 	// The minimum Y value for a face normal of a triangle with a walkable slope.
-	const float walkableLimitY = cosf(walkableSlopeAngle / 180.0f * RC_PI);
+	const float walkableLimitY = cosf(walkableSlopeAngle / 180.0f * MOSS_PI);
 
 	float faceNormal[3];
 	for (int i = 0; i < numTris; ++i) {
@@ -494,8 +501,8 @@ bool rcBuildCompactHeightfield(rcContext* context, const int walkableHeight, con
 			if (span->area != RC_NULL_AREA) {
 				const int bot = (int)span->smax;
 				const int top = span->next ? (int)span->next->smin : MAX_HEIGHT;
-				compactHeightfield.spans[currentCellIndex].y = (unsigned short)Clamp(bot, 0, 0xffff);
-				compactHeightfield.spans[currentCellIndex].h = (unsigned char)Clamp(top - bot, 0, 0xff);
+				compactHeightfield.spans[currentCellIndex].y = (unsigned short)rcClamp(bot, 0, 0xffff);
+				compactHeightfield.spans[currentCellIndex].h = (unsigned char)rcClamp(top - bot, 0, 0xff);
 				compactHeightfield.areas[currentCellIndex] = span->area;
 				currentCellIndex++;
 				cell.count++;
@@ -684,7 +691,7 @@ static bool addSpan(Moss_RecastHeightfield& heightfield,
 			if (abs((int)newSpan->smax - (int)currentSpan->smax) <= flagMergeThreshold)
 			{
 				// Higher area ID numbers indicate higher resolution priority.
-				newSpan->area = max(newSpan->area, currentSpan->area);
+				newSpan->area = std::max(newSpan->area, currentSpan->area);
 			}
 			
 			// Remove the current span since it's now merged with newSpan.
@@ -834,22 +841,20 @@ static void dividePoly(const float* inVerts, int inVertsCount,
 /// @param[in] 	inverseCellHeight	1 / cellHeight
 /// @param[in] 	flagMergeThreshold	The threshold in which area flags will be merged 
 /// @returns true if the operation completes successfully.  false if there was an error adding spans to the heightfield.
-static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const unsigned char areaID, Moss_RecastHeightfield& heightfield,
+static bool rasterizeTri(const float* v0, const float* v1, const float* v2, const unsigned char areaID, Moss_RecastHeightfield& heightfield,
                          const float* heightfieldBBMin, const float* heightfieldBBMax, const float cellSize, const float inverseCellSize, const float inverseCellHeight, const int flagMergeThreshold) {
-	// Calculate the bounding box of the triangle.
-	Vec3 triBBMax = v0;
-	//rcVcopy(triBBMin, v0);
-	//rcVmin(triBBMin, v1);
-	//rcVmin(triBBMin, v2);
-	Vec3::Min(triBBMin, const Vec3 v1);
-	Vec3::Min(triBBMin, const Vec3 v2);
-
-	Vec3 triBBMax = v0;
-	//rcVcopy(triBBMax, v0);
-	//rcVmax(triBBMax, v1);
-	//rcVmax(triBBMax, v2);
-	Vec3::Max(triBBMax, v1);
-	Vec3::Max(triBBMax, v2);
+	// Calculate the triangle bounds using Moss Vec3 values, then copy them
+	// into the float arrays used by the Recast rasterizer.
+	const float triBBMin[3] = {
+		std::min(v0[0], std::min(v1[0], v2[0])),
+		std::min(v0[1], std::min(v1[1], v2[1])),
+		std::min(v0[2], std::min(v1[2], v2[2]))
+	};
+	const float triBBMax[3] = {
+		std::max(v0[0], std::max(v1[0], v2[0])),
+		std::max(v0[1], std::max(v1[1], v2[1])),
+		std::max(v0[2], std::max(v1[2], v2[2]))
+	};
 
 	// If the triangle does not touch the bounding box of the heightfield, skip the triangle.
 	if (!overlapBounds(triBBMin, triBBMax, heightfieldBBMin, heightfieldBBMax)) { return true; }
@@ -863,8 +868,8 @@ static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const u
 	int z1 = (int)((triBBMax[2] - heightfieldBBMin[2]) * inverseCellSize);
 
 	// use -1 rather than 0 to cut the polygon properly at the start of the tile
-	z0 = Clamp(z0, -1, h - 1);
-	z1 = Clamp(z1, 0, h - 1);
+	z0 = rcClamp(z0, -1, h - 1);
+	z1 = rcClamp(z1, 0, h - 1);
 
 	// Clip the triangle into all grid cells it touches.
 	float buf[7 * 3 * 4];
@@ -873,9 +878,9 @@ static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const u
 	float* p1 = inRow + 7 * 3;
 	float* p2 = p1 + 7 * 3;
 
-	rcVcopy(&in[0], v0);
-	rcVcopy(&in[1 * 3], v1);
-	rcVcopy(&in[2 * 3], v2);
+	in[0] = v0[0]; in[1] = v0[1]; in[2] = v0[2];
+	in[3] = v1[0]; in[4] = v1[1]; in[5] = v1[2];
+	in[6] = v2[0]; in[7] = v2[1]; in[8] = v2[2];
 	int nvRow;
 	int nvIn = 3;
 
@@ -898,8 +903,8 @@ static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const u
 		int x0 = (int)((minX - heightfieldBBMin[0]) * inverseCellSize);
 		int x1 = (int)((maxX - heightfieldBBMin[0]) * inverseCellSize);
 		if (x1 < 0 || x0 >= w) { continue; }
-		x0 = Clamp(x0, -1, w - 1);
-		x1 = Clamp(x1, 0, w - 1);
+		x0 = rcClamp(x0, -1, w - 1);
+		x1 = rcClamp(x1, 0, w - 1);
 
 		int nv;
 		int nv2 = nvRow;
@@ -932,8 +937,8 @@ static bool rasterizeTri(const Vec3* v0, const Vec3* v1, const Vec3* v2, const u
 			if (spanMax > by) { spanMax = by; }
 
 			// Snap the span to the heightfield height grid.
-			unsigned short spanMinCellIndex = (unsigned short)Clamp((int)floorf(spanMin * inverseCellHeight), 0, RC_SPAN_MAX_HEIGHT);
-			unsigned short spanMaxCellIndex = (unsigned short)Clamp((int)ceilf(spanMax * inverseCellHeight), (int)spanMinCellIndex + 1, RC_SPAN_MAX_HEIGHT);
+			unsigned short spanMinCellIndex = (unsigned short)rcClamp((int)floorf(spanMin * inverseCellHeight), 0, RC_SPAN_MAX_HEIGHT);
+			unsigned short spanMaxCellIndex = (unsigned short)rcClamp((int)ceilf(spanMax * inverseCellHeight), (int)spanMinCellIndex + 1, RC_SPAN_MAX_HEIGHT);
 
 			if (!addSpan(heightfield, x, z, spanMinCellIndex, spanMaxCellIndex, areaID, flagMergeThreshold)) { return false; }
 		}
@@ -1255,7 +1260,7 @@ bool rcBuildHeightfieldLayers(rcContext* ctx, const Moss_RecastCompactHeightfiel
 							// Don't check return value -- if we cannot add the neighbor
 							// it will just cause a few more regions to be created, which
 							// is fine.
-							addUnique(regs[ri].neis, regs[ri].nneis, RC_MAX_NEIS, rai);
+							addUnique(regs[ri].neis, regs[ri].nneis, MOSS_MAX_NEIS_DEF, rai);
 						}
 					}
 				}
@@ -1874,7 +1879,7 @@ bool rcErodeWalkableArea(rcContext* context, const int erosionRadius, Moss_Recas
 		}
 	}
 
-	MOSS_FREE(distanceToBoundary);
+	rcFree(distanceToBoundary);
 	
 	return true;
 }
@@ -1954,7 +1959,7 @@ bool rcMedianFilterWalkableArea(rcContext* context, Moss_RecastCompactHeightfiel
 
 	memcpy(compactHeightfield.areas, areas, sizeof(unsigned char) * compactHeightfield.spanCount);
 
-	Moss_Free(areas);
+	rcFree(areas);
 
 	return true;
 }
@@ -2893,11 +2898,11 @@ static bool mergeContours(Moss_RecastContour& ca, Moss_RecastContour& cb, int ia
 		nv++;
 	}
 	
-	MOSS_FREE(ca.verts);
+	rcFree(ca.verts);
 	ca.verts = verts;
 	ca.nverts = nv;
 	
-	MOSS_FREE(cb.verts);
+	rcFree(cb.verts);
 	cb.verts = 0;
 	cb.nverts = 0;
 	
@@ -3209,7 +3214,7 @@ bool rcBuildContours(rcContext* ctx, const Moss_RecastCompactHeightfield& chf,
 							cset.conts[j].verts = 0;
 							cset.conts[j].rverts = 0;
 						}
-						MOSS_FREE(cset.conts);
+						rcFree(cset.conts);
 						cset.conts = newConts;
 						
 						MOSS_ERROR("rcBuildContours: Expanding max contours from %d to %d.", oldMax, maxContours);
@@ -3366,7 +3371,7 @@ bool rcBuildContours(rcContext* ctx, const Moss_RecastCompactHeightfield& chf,
 struct rcHeightPatch
 {
 	inline rcHeightPatch() : data(0), xmin(0), ymin(0), width(0), height(0) {}
-	inline ~rcHeightPatch() { MOSS_FREE(data); }
+	inline ~rcHeightPatch() { rcFree(data); }
 	unsigned short* data;
 	int xmin, ymin, width, height;
 };
@@ -3540,8 +3545,8 @@ static unsigned short getHeight(const float fx, const float fy, const float fz,
 {
 	int ix = (int)floorf(fx*ics + 0.01f);
 	int iz = (int)floorf(fz*ics + 0.01f);
-	ix = Clamp(ix-hp.xmin, 0, hp.width - 1);
-	iz = Clamp(iz-hp.ymin, 0, hp.height - 1);
+	ix = rcClamp(ix-hp.xmin, 0, hp.width - 1);
+	iz = rcClamp(iz-hp.ymin, 0, hp.height - 1);
 	unsigned short h = hp.data[ix+iz*hp.width];
 	if (h == MOSS_UNSET_HEIGHT)
 	{
@@ -3887,8 +3892,7 @@ static float polyMinExtent(const float* verts, const int nverts)
 }
 
 // Last time I checked the if version got compiled using cmov, which was a lot faster than module (with idiv).
-inline int prev(int i, int n) { return i-1 >= 0 ? i-1 : n-1; }
-inline int next(int i, int n) { return i+1 < n ? i+1 : 0; }
+
 
 static void triangulateHull(const int /*nverts*/, const float* verts, const int nhull, const int* hull, const int nin, rcTempVector<int>& tris)
 {
@@ -4692,7 +4696,7 @@ bool rcBuildPolyMeshDetail(rcContext* ctx, const Moss_RecastPolyMesh& mesh, cons
 			}
 			if (dmesh.nverts)
 				memcpy(newv, dmesh.verts, sizeof(float)*3*dmesh.nverts);
-			MOSS_FREE(dmesh.verts);
+			rcFree(dmesh.verts);
 			dmesh.verts = newv;
 		}
 		for (int j = 0; j < nverts; ++j)
@@ -4716,7 +4720,7 @@ bool rcBuildPolyMeshDetail(rcContext* ctx, const Moss_RecastPolyMesh& mesh, cons
 			}
 			if (dmesh.ntris)
 				memcpy(newt, dmesh.tris, sizeof(unsigned char)*4*dmesh.ntris);
-			MOSS_FREE(dmesh.tris);
+			rcFree(dmesh.tris);
 			dmesh.tris = newt;
 		}
 		for (int j = 0; j < ntris; ++j)
@@ -4756,7 +4760,7 @@ bool rcMergePolyMeshDetails(rcContext* ctx, Moss_RecastPolyMeshDetail** meshes, 
 	mesh.meshes = (unsigned int*)rcAlloc(sizeof(unsigned int)*maxMeshes*4, RC_ALLOC_PERM);
 	if (!mesh.meshes)
 	{
-		MOSS_ERROR("rcBuildPolyMeshDetail: Out of memory 'pmdtl.meshes' (%d).", maxMeshes*4));
+		MOSS_ERROR("rcBuildPolyMeshDetail: Out of memory 'pmdtl.meshes' (%d).", maxMeshes*4);
 		return false;
 	}
 	
@@ -4835,7 +4839,7 @@ static bool buildMeshAdjacency(unsigned short* polys, const int npolys,
 	rcEdge* edges = (rcEdge*)rcAlloc(sizeof(rcEdge)*maxEdgeCount, RC_ALLOC_TEMP);
 	if (!edges)
 	{
-		MOSS_FREE(firstEdge);
+		rcFree(firstEdge);
 		return false;
 	}
 	
@@ -4904,8 +4908,8 @@ static bool buildMeshAdjacency(unsigned short* polys, const int npolys,
 		}
 	}
 	
-	MOSS_FREE(firstEdge);
-	MOSS_FREE(edges);
+	rcFree(firstEdge);
+	rcFree(edges);
 	
 	return true;
 }
@@ -4948,78 +4952,6 @@ static unsigned short addVertex(unsigned short x, unsigned short y, unsigned sho
 	return (unsigned short)i;
 }
 
-// Last time I checked the if version got compiled using cmov, which was a lot faster than module (with idiv).
-inline int prev(int i, int n) { return i-1 >= 0 ? i-1 : n-1; }
-inline int next(int i, int n) { return i+1 < n ? i+1 : 0; }
-
-inline int area2(const int* a, const int* b, const int* c)
-{
-	return (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
-}
-
-// Returns true iff c is strictly to the left of the directed
-// line through a to b.
-inline bool left(const int* a, const int* b, const int* c)
-{
-	return area2(a, b, c) < 0;
-}
-
-inline bool leftOn(const int* a, const int* b, const int* c)
-{
-	return area2(a, b, c) <= 0;
-}
-
-inline bool collinear(const int* a, const int* b, const int* c)
-{
-	return area2(a, b, c) == 0;
-}
-
-//	Returns true iff ab properly intersects cd: they share
-//	a point interior to both segments.  The properness of the
-//	intersection is ensured by using strict leftness.
-static bool intersectProp(const int* a, const int* b, const int* c, const int* d)
-{
-	// Eliminate improper cases.
-	if (collinear(a,b,c) || collinear(a,b,d) ||
-		collinear(c,d,a) || collinear(c,d,b))
-		return false;
-	
-	return (left(a,b,c) ^ left(a,b,d)) && (left(c,d,a) ^ left(c,d,b));
-}
-
-// Returns T iff (a,b,c) are collinear and point c lies 
-// on the closed segement ab.
-static bool between(const int* a, const int* b, const int* c)
-{
-	if (!collinear(a, b, c))
-		return false;
-	// If ab not vertical, check betweenness on x; else on y.
-	if (a[0] != b[0])
-		return	((a[0] <= c[0]) && (c[0] <= b[0])) || ((a[0] >= c[0]) && (c[0] >= b[0]));
-
-	return	((a[2] <= c[2]) && (c[2] <= b[2])) || ((a[2] >= c[2]) && (c[2] >= b[2]));
-}
-
-// Returns true iff segments ab and cd intersect, properly or improperly.
-static bool intersect(const int* a, const int* b, const int* c, const int* d)
-{
-	if (intersectProp(a, b, c, d))
-		return true;
-
-	if (between(a, b, c) || between(a, b, d) ||
-		between(c, d, a) || between(c, d, b))
-		return true;
-	
-	return false;
-}
-
-static bool vequal(const int* a, const int* b)
-{
-	return a[0] == b[0] && a[2] == b[2];
-}
-
-// Returns T iff (v_i, v_j) is a proper internal *or* external
-// diagonal of P, *ignoring edges incident to v_i and v_j*.
 static bool diagonalie(int i, int j, int n, const int* verts, int* indices)
 {
 	const int* d0 = &verts[(indices[i] & 0x0fffffff) * 4];
@@ -7574,7 +7506,7 @@ bool rcBuildDistanceField(rcContext* ctx, Moss_RecastCompactHeightfield& chf)
 	
 	if (chf.dist)
 	{
-		MOSS_FREE(chf.dist);
+		rcFree(chf.dist);
 		chf.dist = 0;
 	}
 	
@@ -7586,7 +7518,7 @@ bool rcBuildDistanceField(rcContext* ctx, Moss_RecastCompactHeightfield& chf)
 	unsigned short* dst = (unsigned short*)rcAlloc(sizeof(unsigned short)*chf.spanCount, RC_ALLOC_TEMP);
 	if (!dst) {
 		MOSS_ERROR("rcBuildDistanceField: Out of memory 'dst' (%d).", chf.spanCount);
-		MOSS_FREE(src);
+		rcFree(src);
 		return false;
 	}
 	
@@ -7610,7 +7542,7 @@ bool rcBuildDistanceField(rcContext* ctx, Moss_RecastCompactHeightfield& chf)
 		chf.dist = src;
 	}
 	
-	MOSS_FREE(dst);
+	rcFree(dst);
 	
 	return true;
 }

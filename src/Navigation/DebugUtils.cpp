@@ -1,5 +1,9 @@
 // Debug Utils.cpp
 
+// The legacy Recast debug utility API (duFileIO/duDebugDraw) is not part of
+// Moss public headers. Build this translation unit only when its adapter is supplied.
+#if defined(MOSS_ENABLE_LEGACY_RECAST_DEBUG_UTILS)
+
 #include <math.h>
 #include <string.h>
 #include <stdio.h>
@@ -2876,3 +2880,4 @@ void duDebugDrawPolyMeshDetail(duDebugDraw* dd, const struct Moss_RecastPolyMesh
 
 
 MOSS_SUPPRESS_WARNINGS_END
+#endif // MOSS_ENABLE_LEGACY_RECAST_DEBUG_UTILS

@@ -618,6 +618,8 @@ struct Moss_RecastHeightfield {
 	int width;			// The width of the heightfield. (Along the x-axis in cell units.)
 	int height;			// The height of the heightfield. (Along the z-axis in cell units.)
 	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	float cs;			// The size of each cell. (On the xz-plane.)
 	float ch;			// The height of each cell. (The minimum increment along the y-axis.)
 	Moss_RecastSpan** spans;		// Heightfield of spans (width*height).
@@ -659,6 +661,8 @@ struct Moss_RecastCompactHeightfield {
 	uint16_t maxDistance;	// The maximum distance value of any span within the field. 
 	uint16_t maxRegions;	// The maximum region id of any span within the field. 
 	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	float cs;					// The size of each cell. (On the xz-plane.)
 	float ch;					// The height of each cell. (The minimum increment along the y-axis.)
 	Moss_RecastCompactCell* cells;		// Array of cells. [Size: #width*#height]
@@ -675,7 +679,9 @@ private:
 // Represents a heightfield layer within a layer set.
 // @see Moss_RecastHeightfieldLayerSet
 struct Moss_RecastHeightfieldLayer {
-	AABB3 bounds;					// bounds in world space.
+	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	float cs;					// The size of each cell. (On the xz-plane.)
 	float ch;					// The height of each cell. (The minimum increment along the y-axis.)
 	int width;					// The width of the heightfield. (Along the x-axis in cell units.)
@@ -725,7 +731,9 @@ struct Moss_RecastContourSet {
 	
 	Moss_RecastContour* conts;	// An array of the contours in the set. [Size: #nconts]
 	int nconts;			// The number of contours in the set.
-	AABB3 bounds;			// bounds in world space.
+	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	float cs;			// The size of each cell. (On the xz-plane.)
 	float ch;			// The height of each cell. (The minimum increment along the y-axis.)
 	int width;			// The width of the set. (Along the x-axis in cell units.) 
@@ -754,7 +762,9 @@ struct Moss_RecastPolyMesh {
 	int npolys;				// The number of polygons.
 	int maxpolys;			// The number of allocated polygons.
 	int nvp;				// The maximum number of vertices per polygon.
-	AABB3 bounds;				// bounds in world space.
+	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	float cs;				// The size of each cell. (On the xz-plane.)
 	float ch;				// The height of each cell. (The minimum increment along the y-axis.)
 	int borderSize;			// The AABB border size used to generate the source data from which the mesh was derived.
@@ -1626,6 +1636,8 @@ struct Moss_RecastMeshHeader {
 	float walkableRadius;		// The radius of the agents using the tile.
 	float walkableClimb;		// The maximum climb height of the agents using the tile.
 	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	
 	// The bounding volume quantization factor. 
 	float bvQuantFactor;
@@ -2064,6 +2076,8 @@ struct Moss_RecastNavMeshCreateParams {
 	int tileY;				// The tile's y-grid location within the multi-tile destination mesh. (Along the z-axis.)
 	int tileLayer;			// The tile's layer within the layered destination mesh. [Limit: >= 0] (Along the y-axis.)
 	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 
 	// @name General Configuration Attributes
 
@@ -2893,10 +2907,13 @@ struct Moss_CrowdAgent3DDebugInfo {
 };
 
 // Provides local steering behaviors for a group of agents. 
+struct Moss_RecastCrowdAgentAnimation;
+
 class Moss_RecastCrowd3D {
 	int m_maxAgents;
 	Moss_RecastCrowdAgent3D* m_agents;
 	Moss_RecastCrowdAgent3D** m_activeAgents;
+	Moss_RecastCrowdAgentAnimation* m_agentAnims;
 	
 	Moss_RecastPathQueue m_pathq;
 

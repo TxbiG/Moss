@@ -2,6 +2,8 @@
 #define MOSS_NAVIGATION_INTERNAL_H
 
 #include <Moss/Moss_Navigation.h>
+#include <algorithm>
+#include <cmath>
 
 /*
 Recast/ - Navmesh generation
@@ -12,14 +14,110 @@ DebugUtils/ - API for drawing debug visualizations of navigation data and behavi
 */
 
 
-// dtObstacleBox is now AABB3 and AABB2
-// dtObstacleOrientedBox is now OBB and OOBB2
-// Fix all math stuff to fit using moss
+using std::min;
+using std::max;
+
+// Recast/Detour's core algorithms use three-component float arrays. Moss uses
+// Float3/RVec3 at public API boundaries, so the small adapters below keep the
+// internal algorithms type-safe without relying on layout reinterpret-casts.
+using dtPolyRef = Moss_RecastPolyRef;
+
+template <typename T> inline T dtMin(T a, T b) { return a < b ? a : b; }
+template <typename T> inline T dtMax(T a, T b) { return a > b ? a : b; }
+
+template <typename T> inline T rcClamp(T value, T lo, T hi) {
+	return value < lo ? lo : (value > hi ? hi : value);
+}
+
+static constexpr unsigned char DT_TILE_FREE_DATA = static_cast<unsigned char>(dtTileFlags::DT_TILE_FREE_DATA);
+static constexpr unsigned char DT_STRAIGHTPATH_START = static_cast<unsigned char>(dtStraightPathFlags::DT_STRAIGHTPATH_START);
+static constexpr unsigned char DT_STRAIGHTPATH_END = static_cast<unsigned char>(dtStraightPathFlags::DT_STRAIGHTPATH_END);
+static constexpr unsigned char DT_STRAIGHTPATH_OFFMESH_CONNECTION = static_cast<unsigned char>(dtStraightPathFlags::DT_STRAIGHTPATH_OFFMESH_CONNECTION);
+static constexpr unsigned char DT_POLYTYPE_GROUND = static_cast<unsigned char>(dtPolyTypes::DT_POLYTYPE_GROUND);
+static constexpr unsigned char DT_POLYTYPE_OFFMESH_CONNECTION = static_cast<unsigned char>(dtPolyTypes::DT_POLYTYPE_OFFMESH_CONNECTION);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_NONE = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_NONE);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_FAILED = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_FAILED);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_VALID = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_VALID);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_REQUESTING = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_REQUESTING);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_WAITING_FOR_QUEUE = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_WAITING_FOR_QUEUE);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_WAITING_FOR_PATH = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_WAITING_FOR_PATH);
+static constexpr unsigned char DT_CROWDAGENT_TARGET_VELOCITY = static_cast<unsigned char>(MoveRequestState::DT_CROWDAGENT_TARGET_VELOCITY);
+static constexpr unsigned char DT_COMPRESSEDTILE_FREE_DATA = static_cast<unsigned char>(dtCompressedTileFlags::DT_COMPRESSEDTILE_FREE_DATA);
+static constexpr unsigned char DT_OBSTACLE_EMPTY = static_cast<unsigned char>(ObstacleState::DT_OBSTACLE_EMPTY);
+static constexpr unsigned char DT_OBSTACLE_PROCESSING = static_cast<unsigned char>(ObstacleState::DT_OBSTACLE_PROCESSING);
+static constexpr unsigned char DT_OBSTACLE_PROCESSED = static_cast<unsigned char>(ObstacleState::DT_OBSTACLE_PROCESSED);
+static constexpr unsigned char DT_OBSTACLE_REMOVING = static_cast<unsigned char>(ObstacleState::DT_OBSTACLE_REMOVING);
+static constexpr unsigned char DT_OBSTACLE_CYLINDER = static_cast<unsigned char>(ObstacleType::DT_OBSTACLE_CYLINDER);
+static constexpr unsigned char DT_OBSTACLE_BOX = static_cast<unsigned char>(ObstacleType::DT_OBSTACLE_BOX);
+static constexpr unsigned char DT_OBSTACLE_ORIENTED_BOX = static_cast<unsigned char>(ObstacleType::DT_OBSTACLE_ORIENTED_BOX);
+
+// Float3 and RVec3 adapters used by DetourCrowd.
+inline void dtVcopy(float* dst, const Float3& src) { dst[0] = src.x; dst[1] = src.y; dst[2] = src.z; }
+inline void dtVcopy(Float3& dst, const float* src) { dst = Float3(src[0], src[1], src[2]); }
+inline void dtVcopy(Float3& dst, const Float3& src) { dst = src; }
+inline void dtVcopy(Float3& dst, const RVec3& src) { dst = Float3(static_cast<float>(src.GetX()), static_cast<float>(src.GetY()), static_cast<float>(src.GetZ())); }
+inline void dtVcopy(RVec3& dst, const RVec3& src) { dst = src; }
+inline void dtVcopy(float* dst, const RVec3& src) { dst[0] = static_cast<float>(src.GetX()); dst[1] = static_cast<float>(src.GetY()); dst[2] = static_cast<float>(src.GetZ()); }
+inline void dtVcopy(RVec3& dst, const float* src) { dst = RVec3(src[0], src[1], src[2]); }
+inline void dtVset(Float3& dst, float x, float y, float z) { dst = Float3(x, y, z); }
+inline void dtVset(RVec3& dst, float x, float y, float z) { dst = RVec3(x, y, z); }
+inline void dtVsub(float* dst, const Float3& a, const Float3& b) { dst[0] = a.x - b.x; dst[1] = a.y - b.y; dst[2] = a.z - b.z; }
+inline void dtVsub(Float3& dst, const Float3& a, const Float3& b) { dst = Float3(a.x - b.x, a.y - b.y, a.z - b.z); }
+inline void dtVsub(Float3& dst, const Float3& a, const RVec3& b) { dst = Float3(a.x - static_cast<float>(b.GetX()), a.y - static_cast<float>(b.GetY()), a.z - static_cast<float>(b.GetZ())); }
+inline void dtVsub(Float3& dst, const RVec3& a, const Float3& b) { dst = Float3(static_cast<float>(a.GetX()) - b.x, static_cast<float>(a.GetY()) - b.y, static_cast<float>(a.GetZ()) - b.z); }
+inline void dtVsub(float* dst, const float* a, const Float3& b) { dst[0] = a[0] - b.x; dst[1] = a[1] - b.y; dst[2] = a[2] - b.z; }
+inline void dtVsub(float* dst, const Float3& a, const float* b) { dst[0] = a.x - b[0]; dst[1] = a.y - b[1]; dst[2] = a.z - b[2]; }
+inline void dtVsub(float* dst, const float* a, const RVec3& b) { dst[0] = a[0] - static_cast<float>(b.GetX()); dst[1] = a[1] - static_cast<float>(b.GetY()); dst[2] = a[2] - static_cast<float>(b.GetZ()); }
+inline void dtVsub(float* dst, const RVec3& a, const float* b) { dst[0] = static_cast<float>(a.GetX()) - b[0]; dst[1] = static_cast<float>(a.GetY()) - b[1]; dst[2] = static_cast<float>(a.GetZ()) - b[2]; }
+inline void dtVadd(Float3& dst, const Float3& a, const float* b) { dst = Float3(a.x + b[0], a.y + b[1], a.z + b[2]); }
+inline void dtVadd(Float3& dst, const Float3& a, const Float3& b) { dst = Float3(a.x + b.x, a.y + b.y, a.z + b.z); }
+inline void dtVadd(Float3& dst, const Float3& a, const RVec3& b) { dst = Float3(a.x + static_cast<float>(b.GetX()), a.y + static_cast<float>(b.GetY()), a.z + static_cast<float>(b.GetZ())); }
+inline void dtVmad(Float3& dst, const Float3& a, const Float3& b, float scale) { dst = Float3(a.x + b.x * scale, a.y + b.y * scale, a.z + b.z * scale); }
+inline void dtVmad(float* dst, const float* a, const Float3& b, float scale) { dst[0] = a[0] + b.x * scale; dst[1] = a[1] + b.y * scale; dst[2] = a[2] + b.z * scale; }
+inline float dtVlen(const Float3& v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
+inline void dtVsub(float* dst, const float* a, const float* b) { dst[0] = a[0] - b[0]; dst[1] = a[1] - b[1]; dst[2] = a[2] - b[2]; }
+inline void dtVadd(float* dst, const float* a, const float* b) { dst[0] = a[0] + b[0]; dst[1] = a[1] + b[1]; dst[2] = a[2] + b[2]; }
+inline void dtVmad(float* dst, const float* a, const float* b, float scale) { dst[0] = a[0] + b[0] * scale; dst[1] = a[1] + b[1] * scale; dst[2] = a[2] + b[2] * scale; }
+inline float dtVlen(const RVec3& v) { return sqrtf(static_cast<float>(v.GetX() * v.GetX() + v.GetY() * v.GetY() + v.GetZ() * v.GetZ())); }
+inline void dtVmad(RVec3& dst, const RVec3& a, const Float3& b, float scale) { dst = a + RVec3(b.x, b.y, b.z) * scale; }
+inline float rcVdist2D(const float* a, const Float3& b) { const float x = b.x - a[0], z = b.z - a[2]; return sqrtf(x * x + z * z); }
+inline float rcVdist2DSqr(const float* a, const Float3& b) { const float x = b.x - a[0], z = b.z - a[2]; return x * x + z * z; }
+inline float rcVdist2D(const float* a, const RVec3& b) { const float x = static_cast<float>(b.GetX()) - a[0], z = static_cast<float>(b.GetZ()) - a[2]; return sqrtf(x * x + z * z); }
+inline float rcVdist2DSqr(const float* a, const RVec3& b) { const float x = static_cast<float>(b.GetX()) - a[0], z = static_cast<float>(b.GetZ()) - a[2]; return x * x + z * z; }
+inline float rcVdist2D(const Float3& a, const float* b) { const float x = b[0] - a.x, z = b[2] - a.z; return sqrtf(x * x + z * z); }
+inline float rcVdist2DSqr(const Float3& a, const float* b) { const float x = b[0] - a.x, z = b[2] - a.z; return x * x + z * z; }
+inline float rcVdist2D(const RVec3& a, const float* b) { const float x = b[0] - static_cast<float>(a.GetX()), z = b[2] - static_cast<float>(a.GetZ()); return sqrtf(x * x + z * z); }
+
+
+
+// Runtime state for one agent traversing an off-mesh connection.
+struct Moss_RecastCrowdAgentAnimation {
+	float initPos[3]{};
+	float startPos[3]{};
+	float endPos[3]{};
+	Moss_RecastPolyRef polyRef = 0;
+	bool active = false;
+	float t = 0.0f;
+	float tmax = 0.0f;
+};
 
 struct dtObstacleCylinder {
 	Float3 pos;
 	float radius;
 	float height;
+};
+
+// Detour tile-cache obstacle shapes are stored in float coordinates because
+// the Recast rasterization and marking routines operate on float[3] vectors.
+struct dtObstacleBox {
+	float bmin[3];
+	float bmax[3];
+};
+
+struct dtObstacleOrientedBox {
+	float center[3];
+	float halfExtents[3];
+	float rotAux[2];
 };
 
 struct Moss_RecastCompressedTile {
@@ -35,8 +133,8 @@ struct Moss_RecastCompressedTile {
 struct Moss_RecastTileCacheObstacle {
 	union {
 		dtObstacleCylinder cylinder;
-		AABB3 box;	// AABB3 box;
-		OBB3 orientedBox;	// OOBB3 box;
+		dtObstacleBox box;
+		dtObstacleOrientedBox orientedBox;
 	};
 
 	Moss_RecastCompressedTileRef touched[DT_MAX_TOUCHED_TILES];
@@ -53,7 +151,8 @@ struct Moss_RecastTileCacheLayerHeader {
 	int magic;								// Data magic
 	int version;							// Data version
 	int tx,ty,tlayer;
-	AABB3 bounds;
+	float bmin[3]{};
+	float bmax[3]{};
 	unsigned short hmin, hmax;				// Height min/max range
 	unsigned char width, height;			// Dimension of the layer.
 	unsigned char minx, maxx, miny, maxy;	// Usable sub-region.
@@ -106,6 +205,106 @@ Moss_RecastStatus dtMarkBoxArea(dtTileCacheLayer& layer, const float* orig, cons
 
 Moss_RecastStatus dtBuildTileCacheContours(Moss_RecastTileCacheAlloc* alloc, dtTileCacheLayer& layer, const int walkableClimb, 	const float maxError, dtTileCacheContourSet& lcset);
 
+dtTileCacheContourSet* dtAllocTileCacheContourSet(Moss_RecastTileCacheAlloc* alloc);
+void dtFreeTileCacheContourSet(Moss_RecastTileCacheAlloc* alloc, dtTileCacheContourSet* cset);
+dtTileCachePolyMesh* dtAllocTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc);
+void dtFreeTileCachePolyMesh(Moss_RecastTileCacheAlloc* alloc, dtTileCachePolyMesh* mesh);
+void dtFreeTileCacheLayer(Moss_RecastTileCacheAlloc* alloc, dtTileCacheLayer* layer);
+
+Moss_RecastNavMeshQuery* dtAllocNavMeshQuery();
+void Moss_FreeNavMeshQuery(Moss_RecastNavMeshQuery* query);
+Moss_RecastObstacleAvoidanceQuery* dtAllocObstacleAvoidanceQuery();
+void dtFreeObstacleAvoidanceQuery(Moss_RecastObstacleAvoidanceQuery* query);
+
+
+// Recast/Detour enum classes are kept strongly typed in Moss's public API.
+// These internal aliases preserve the legacy names used by the algorithm code.
+static constexpr unsigned char DT_DETAIL_EDGE_BOUNDARY = static_cast<unsigned char>(dtDetailTriEdgeFlags::DT_DETAIL_EDGE_BOUNDARY);
+static constexpr unsigned char DT_NODE_OPEN = static_cast<unsigned char>(dtNodeFlags::DT_NODE_OPEN);
+static constexpr unsigned char DT_NODE_CLOSED = static_cast<unsigned char>(dtNodeFlags::DT_NODE_CLOSED);
+static constexpr unsigned char DT_NODE_PARENT_DETACHED = static_cast<unsigned char>(dtNodeFlags::DT_NODE_PARENT_DETACHED);
+static constexpr unsigned char DT_FINDPATH_ANY_ANGLE = static_cast<unsigned char>(dtFindPathOptions::DT_FINDPATH_ANY_ANGLE);
+static constexpr unsigned char DT_RAYCAST_USE_COSTS = static_cast<unsigned char>(dtRaycastOptions::DT_RAYCAST_USE_COSTS);
+static constexpr unsigned char DT_CROWD_ANTICIPATE_TURNS = static_cast<unsigned char>(UpdateFlags::DT_CROWD_ANTICIPATE_TURNS);
+static constexpr unsigned char DT_CROWD_OBSTACLE_AVOIDANCE = static_cast<unsigned char>(UpdateFlags::DT_CROWD_OBSTACLE_AVOIDANCE);
+static constexpr unsigned char DT_CROWD_SEPARATION = static_cast<unsigned char>(UpdateFlags::DT_CROWD_SEPARATION);
+static constexpr unsigned char DT_CROWD_OPTIMIZE_VIS = static_cast<unsigned char>(UpdateFlags::DT_CROWD_OPTIMIZE_VIS);
+static constexpr unsigned char DT_CROWD_OPTIMIZE_TOPO = static_cast<unsigned char>(UpdateFlags::DT_CROWD_OPTIMIZE_TOPO);
+
+float dtDistancePtSegSqr2D(const float* pt, const float* p, const float* q, float& t);
+
+inline void dtVsub(float* d, const Vec3& a, const Float3& b) { d[0]=a.GetX()-b.x; d[1]=a.GetY()-b.y; d[2]=a.GetZ()-b.z; }
+inline void dtVsub(float* d, const Float3& a, const Vec3& b) { d[0]=a.x-b.GetX(); d[1]=a.y-b.GetY(); d[2]=a.z-b.GetZ(); }
+inline void dtVadd(float* d, const float* a, const Vec3& b) { d[0]=a[0]+b.GetX(); d[1]=a[1]+b.GetY(); d[2]=a[2]+b.GetZ(); }
+inline void dtVadd(float* d, const Vec3& a, const Vec3& b) { d[0]=a.GetX()+b.GetX(); d[1]=a.GetY()+b.GetY(); d[2]=a.GetZ()+b.GetZ(); }
+inline void dtVmad(float* d, const float* a, const Vec3& b, float scale) { d[0]=a[0]+b.GetX()*scale; d[1]=a[1]+b.GetY()*scale; d[2]=a[2]+b.GetZ()*scale; }
+inline void dtVmad(float* d, const Vec3& a, const Vec3& b, float scale) { d[0]=a.GetX()+b.GetX()*scale; d[1]=a.GetY()+b.GetY()*scale; d[2]=a.GetZ()+b.GetZ()*scale; }
+inline void dtVmad(Float3& d, const Float3& a, const Vec3& b, float scale) { d=Float3(a.x+b.GetX()*scale,a.y+b.GetY()*scale,a.z+b.GetZ()*scale); }
+inline void dtVscale(float* d, const Vec3& a, float scale) { d[0]=a.GetX()*scale; d[1]=a.GetY()*scale; d[2]=a.GetZ()*scale; }
+inline void dtVscale(Float3& d, const Float3& a, float scale) { d=Float3(a.x*scale,a.y*scale,a.z*scale); }
+inline float rcVdistSqr(const Vec3& a, const Vec3& b) { const Vec3 d=b-a; return d.LengthSq(); }
+inline float rcVdistSqr(const Float3& a, const Float3& b) { const float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z; return x*x+y*y+z*z; }
+inline bool dtVisfinite2D(const Vec3& v) { return std::isfinite(v.GetX()) && std::isfinite(v.GetZ()); }
+inline bool dtVisfinite2D(const Float3& v) { return std::isfinite(v.x) && std::isfinite(v.z); }
+inline void rcVnormalize(float* v) { const float l=sqrtf(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]); if(l>1.0e-6f){v[0]/=l;v[1]/=l;v[2]/=l;} }
+inline void rcVnormalize(Float3& v) { const float l=sqrtf(v.x*v.x+v.y*v.y+v.z*v.z); if(l>1.0e-6f){v.x/=l;v.y/=l;v.z/=l;} }
+inline void dtVsub(Vec3& d, const float* a, const float* b) { d = Vec3(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+inline void dtVsub(Vec3& d, const Vec3& a, const Vec3& b) { d = a - b; }
+inline bool dtVequal(const float* a, const float* b) { const float x=a[0]-b[0], y=a[1]-b[1], z=a[2]-b[2]; return x*x+y*y+z*z < (1.0f/16384.0f)*(1.0f/16384.0f); }
+inline bool dtMathIsfinite(float value) { return std::isfinite(value); }
+inline void dtToFloat3(float* out, const float* value) { out[0]=value[0]; out[1]=value[1]; out[2]=value[2]; }
+inline void dtToFloat3(float* out, const Float3& value) { out[0]=value.x; out[1]=value.y; out[2]=value.z; }
+inline void dtToFloat3(float* out, const Vec3& value) { out[0]=static_cast<float>(value.GetX()); out[1]=static_cast<float>(value.GetY()); out[2]=static_cast<float>(value.GetZ()); }
+template <typename A, typename B>
+inline float dtGetCost(const Moss_RecastQueryFilter* filter, const A& a, const B& b,
+                       Moss_RecastPolyRef prevRef, const Moss_RecastMeshTile* prevTile, const Moss_RecastPoly* prevPoly,
+                       Moss_RecastPolyRef curRef, const Moss_RecastMeshTile* curTile, const Moss_RecastPoly* curPoly,
+                       Moss_RecastPolyRef nextRef, const Moss_RecastMeshTile* nextTile, const Moss_RecastPoly* nextPoly) {
+    float pa[3], pb[3];
+    dtToFloat3(pa, a);
+    dtToFloat3(pb, b);
+    return filter->getCost(pa, pb, prevRef, prevTile, prevPoly, curRef, curTile, curPoly, nextRef, nextTile, nextPoly);
+}
+inline float rcVdist(const Float3& a, const float* b) { const float x=b[0]-a.x,y=b[1]-a.y,z=b[2]-a.z; return sqrtf(x*x+y*y+z*z); }
+inline float rcVdist(const float* a, const Float3& b) { const float x=b.x-a[0],y=b.y-a[1],z=b.z-a[2]; return sqrtf(x*x+y*y+z*z); }
+inline float dtDistancePtSegSqr2D(const Vec3& p, const float* a, const float* b, float& t) { float pp[3]={p.GetX(),p.GetY(),p.GetZ()}; return dtDistancePtSegSqr2D(pp,a,b,t); }
+inline void dtVlerp(Vec3& d, const float* a, const float* b, float t) { d=Vec3(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t); }
+inline void dtVlerp(float* d, const Vec3& a, const Vec3& b, float t) { const Vec3 v=a+(b-a)*t; d[0]=v.GetX();d[1]=v.GetY();d[2]=v.GetZ(); }
+inline void dtVsub(float* d, const Vec3& a, const Vec3& b) { d[0]=a.GetX()-b.GetX(); d[1]=a.GetY()-b.GetY(); d[2]=a.GetZ()-b.GetZ(); }
+inline void dtVsub(Float3& d, const Float3& a, const float* b) { d=Float3(a.x-b[0],a.y-b[1],a.z-b[2]); }
+inline void dtVmad(float* d, const Float3& a, const float* b, float scale) { d[0]=a.x+b[0]*scale; d[1]=a.y+b[1]*scale; d[2]=a.z+b[2]*scale; }
+inline void dtVmad(Float3& d, const Float3& a, const float* b, float scale) { d=Float3(a.x+b[0]*scale,a.y+b[1]*scale,a.z+b[2]*scale); }
+inline float rcVdist(const float* a, const float* b) { const float x=b[0]-a[0], y=b[1]-a[1], z=b[2]-a[2]; return sqrtf(x*x+y*y+z*z); }
+inline float rcVdist(const Vec3& a, const Vec3& b) { return (b-a).Length(); }
+inline float rcVdist(const Float3& a, const Float3& b) { const float x=b.x-a.x,y=b.y-a.y,z=b.z-a.z; return sqrtf(x*x+y*y+z*z); }
+inline float rcVdist(const Float3& a, const Vec3& b) { const float x=b.GetX()-a.x,y=b.GetY()-a.y,z=b.GetZ()-a.z; return sqrtf(x*x+y*y+z*z); }
+inline float rcVdist(const Vec3& a, const Float3& b) { const float x=b.x-a.GetX(),y=b.y-a.GetY(),z=b.z-a.GetZ(); return sqrtf(x*x+y*y+z*z); }
+inline float rcVdist2D(const Float3& a, const Float3& b) { const float x=b.x-a.x,z=b.z-a.z; return sqrtf(x*x+z*z); }
+inline float rcVdist2D(const Vec3& a, const Vec3& b) { const float x=b.GetX()-a.GetX(),z=b.GetZ()-a.GetZ(); return sqrtf(x*x+z*z); }
+inline float rcVdist2DSqr(const Float3& a, const Float3& b) { const float x=b.x-a.x,z=b.z-a.z; return x*x+z*z; }
+inline float rcVdist2DSqr(const Vec3& a, const Vec3& b) { const float x=b.GetX()-a.GetX(),z=b.GetZ()-a.GetZ(); return x*x+z*z; }
+inline bool dtVisfinite(const float* v) { return std::isfinite(v[0]) && std::isfinite(v[1]) && std::isfinite(v[2]); }
+inline bool dtVisfinite(const Vec3& v) { return std::isfinite(v.GetX()) && std::isfinite(v.GetY()) && std::isfinite(v.GetZ()); }
+inline bool dtVisfinite(const Float3& v) { return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z); }
+inline bool dtVisfinite2D(const float* v) { return std::isfinite(v[0]) && std::isfinite(v[2]); }
+inline float dtTriArea2D(const Vec3& a, const Vec3& b, const Vec3& c) { const float abx=b.GetX()-a.GetX(), abz=b.GetZ()-a.GetZ(), acx=c.GetX()-a.GetX(), acz=c.GetZ()-a.GetZ(); return acx*abz-abx*acz; }
+inline float dtTriArea2D(const Float3& a, const float* b, const float* c) { const float abx=b[0]-a.x, abz=b[2]-a.z, acx=c[0]-a.x, acz=c[2]-a.z; return acx*abz-abx*acz; }
+inline float dtDot2D(const float* a, const float* b) { return a[0]*b[0] + a[2]*b[2]; }
+inline float dtDot2D(const Float3& a, const float* b) { return a.x*b[0] + a.z*b[2]; }
+inline float dtDot2D(const Float3& a, const Float3& b) { return a.x*b.x + a.z*b.z; }
+inline float dtTriArea2D(const Float3& a, const Float3& b, const Float3& c) { const float abx=b.x-a.x, abz=b.z-a.z, acx=c.x-a.x, acz=c.z-a.z; return acx*abz-abx*acz; }
+inline float dtDistancePtSegSqr2D(const Vec3& p, const Vec3& a, const Vec3& b, float& t) { float aa[3]={a.GetX(),a.GetY(),a.GetZ()}, bb[3]={b.GetX(),b.GetY(),b.GetZ()}, pp[3]={p.GetX(),p.GetY(),p.GetZ()}; return dtDistancePtSegSqr2D(pp,aa,bb,t); }
+inline float dtDistancePtSegSqr2D(const Float3& p, const float* a, const float* b, float& t) { float pp[3]={p.x,p.y,p.z}; return dtDistancePtSegSqr2D(pp,a,b,t); }
+inline float dtDistancePtSegSqr2D(const float* p, const Float3& a, const Float3& b, float& t) { float aa[3]={a.x,a.y,a.z},bb[3]={b.x,b.y,b.z}; return dtDistancePtSegSqr2D(p,aa,bb,t); }
+inline void dtVlerp(float* d, const float* a, const float* b, float t) { d[0]=a[0]+(b[0]-a[0])*t; d[1]=a[1]+(b[1]-a[1])*t; d[2]=a[2]+(b[2]-a[2])*t; }
+inline void dtVlerp(Float3& d, const float* a, const float* b, float t) { d=Float3(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t); }
+inline void dtVlerp(Float3& d, const Float3& a, const Float3& b, float t) { d=Float3(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t,a.z+(b.z-a.z)*t); }
+inline void dtVlerp(Vec3& d, const Vec3& a, const Vec3& b, float t) { d=a+(b-a)*t; }
+template <typename A, typename B> inline bool dtOverlapQuantBounds(const A* amin, const A* amax, const B* bmin, const B* bmax) {
+	for (int i = 0; i < 3; ++i)
+		if (amin[i] > static_cast<A>(bmax[i]) || amax[i] < static_cast<A>(bmin[i])) return false;
+	return true;
+}
 
 // Helper functions
 
@@ -155,18 +354,18 @@ inline void rcVmad(float* dest, const float* v1, const float* v2, const float s)
 // @param[in,out]	mn	A vector.  (Will be updated with the result.) [(x, y, z)]
 // @param[in]		v	A vector. [(x, y, z)]
 inline void rcVmin(float* mn, const float* v) {
-	mn[0] = min(mn[0], v[0]);
-	mn[1] = min(mn[1], v[1]);
-	mn[2] = min(mn[2], v[2]);
+	mn[0] = dtMin(mn[0], v[0]);
+	mn[1] = dtMin(mn[1], v[1]);
+	mn[2] = dtMin(mn[2], v[2]);
 }
 
 // Selects the maximum value of each element from the specified vectors.
 // @param[in,out]	mx	A vector.  (Will be updated with the result.) [(x, y, z)]
 // @param[in]		v	A vector. [(x, y, z)]
 inline void rcVmax(float* mx, const float* v) {
-	mx[0] = max(mx[0], v[0]);
-	mx[1] = max(mx[1], v[1]);
-	mx[2] = max(mx[2], v[2]);
+	mx[0] = dtMax(mx[0], v[0]);
+	mx[1] = dtMax(mx[1], v[1]);
+	mx[2] = dtMax(mx[2], v[2]);
 }
 
 // Performs a vector copy.
@@ -177,6 +376,10 @@ inline void rcVcopy(float* dest, const float* v) {
 	dest[1] = v[1];
 	dest[2] = v[2];
 }
+inline void rcVcopy(float* dest, const Float3& v) { dtVcopy(dest, v); }
+inline void rcVcopy(Float3& dest, const float* v) { dtVcopy(dest, v); }
+inline void rcVcopy(float* dest, const RVec3& v) { dtVcopy(dest, v); }
+inline void rcVcopy(RVec3& dest, const float* v) { dtVcopy(dest, v); }
 
 // @}
 // @name Vector helper functions.
@@ -411,7 +614,6 @@ class rcVectorBase {
 	const T& back() const { rcAssert(m_size); return m_data[m_size - 1]; }
 	T& back() { rcAssert(m_size); return m_data[m_size - 1]; }
 	const T* data() const { return m_data; }
-	T* data() { return m_data; }
 
 	T* begin() { return m_data; }
 	T* end() { return m_data + m_size; }
