@@ -17,12 +17,28 @@ static unsigned short _MESH_NULL_IDX = 0xffff;
 
 /*													*/
 
-static dtAllocFunc* sAllocFunc = MOSS_MALLOC;
-static Moss_FreeFunc* sFreeFunc = MOSS_FREE;
+static void* dtAllocDefault(size_t size, dtAllocHint) {
+    return MOSS_MALLOC(size);
+}
 
-void dtAllocSetCustom(dtAllocFunc *allocFunc, Moss_FreeFunc *freeFunc) {
-	sAllocFunc = allocFunc ? allocFunc : dtAllocDefault;
-	sFreeFunc = freeFunc ? freeFunc : MOSS_FREE;
+static void dtFreeDefault(void* ptr) {
+    MOSS_FREE(ptr);
+}
+
+static dtAllocFunc* sAllocFunc = dtAllocDefault;
+static dtFreeFunc* sFreeFunc = dtFreeDefault;
+
+void dtAllocSetCustom(dtAllocFunc* allocFunc, dtFreeFunc* freeFunc) {
+    sAllocFunc = allocFunc ? allocFunc : dtAllocDefault;
+    sFreeFunc = freeFunc ? freeFunc : dtFreeDefault;
+}
+
+void* dtAlloc(size_t size, dtAllocHint hint) {
+    return sAllocFunc ? sAllocFunc(size, hint) : nullptr;
+}
+
+void dtFree(void* ptr) {
+    if (ptr && sFreeFunc) sFreeFunc(ptr);
 }
 
 

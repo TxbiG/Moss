@@ -90,9 +90,22 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <stdarg.h>
+#include <stdio.h>
 #include <Moss/Moss_stdinc.h>
 #include <Moss/Moss_Renderer.h>
 //#include <Moss/Moss_Physics.h>
+
+class Moss_RecastNavMesh;
+class Moss_RecastNavMeshQuery;
+class Moss_RecastQueryFilter;
+class Moss_RecastObstacleAvoidanceQuery;
+class Moss_RecastObstacleAvoidanceDebugData;
+class Moss_NavMesh2D;
+struct Moss_RecastObstacleAvoidanceSettings;
+struct Moss_RecastCompressedTile;
+struct Moss_RecastTileCacheObstacle;
+struct Moss_RecastTileCacheLayerHeader;
 
 
 // TODO Clean up Header. Fix bmin and bmax to AABB3 for SIMD. convert recast to C++ v17
@@ -306,8 +319,122 @@ typedef uint32_t Moss_RecastObstacleRef;
 typedef uint32_t Moss_RecastCompressedTileRef;
 typedef intptr_t rcSizeType;
 
+// Recast logging categories and build timers.
+enum rcLogCategory {
+    RC_LOG_PROGRESS = 1,
+    RC_LOG_WARNING,
+    RC_LOG_ERROR
+};
+
+enum rcTimerLabel {
+    RC_TIMER_TOTAL,
+    RC_TIMER_TEMP,
+    RC_TIMER_RASTERIZE_TRIANGLES,
+    RC_TIMER_BUILD_COMPACTHEIGHTFIELD,
+    RC_TIMER_BUILD_CONTOURS,
+    RC_TIMER_BUILD_CONTOURS_TRACE,
+    RC_TIMER_BUILD_CONTOURS_SIMPLIFY,
+    RC_TIMER_FILTER_BORDER,
+    RC_TIMER_FILTER_WALKABLE,
+    RC_TIMER_MEDIAN_AREA,
+    RC_TIMER_FILTER_LOW_OBSTACLES,
+    RC_TIMER_BUILD_POLYMESH,
+    RC_TIMER_MERGE_POLYMESH,
+    RC_TIMER_ERODE_AREA,
+    RC_TIMER_MARK_BOX_AREA,
+    RC_TIMER_MARK_CYLINDER_AREA,
+    RC_TIMER_MARK_CONVEXPOLY_AREA,
+    RC_TIMER_BUILD_DISTANCEFIELD,
+    RC_TIMER_BUILD_DISTANCEFIELD_DIST,
+    RC_TIMER_BUILD_DISTANCEFIELD_BLUR,
+    RC_TIMER_BUILD_REGIONS,
+    RC_TIMER_BUILD_REGIONS_WATERSHED,
+    RC_TIMER_BUILD_REGIONS_EXPAND,
+    RC_TIMER_BUILD_REGIONS_FLOOD,
+    RC_TIMER_BUILD_REGIONS_FILTER,
+    RC_TIMER_BUILD_LAYERS,
+    RC_TIMER_BUILD_POLYMESHDETAIL,
+    RC_TIMER_MERGE_POLYMESHDETAIL,
+    RC_TIMER_DIVIDE_TO_LEVELS,
+    RC_MAX_TIMERS
+};
+
+// Optional logging and timing interface used by Recast build operations.
+// Applications can derive from this class and override the protected hooks.
+class rcContext {
+public:
+    explicit rcContext(bool state = true) : m_logEnabled(state), m_timerEnabled(state) {}
+    virtual ~rcContext() = default;
+
+    void enableLog(bool state) { m_logEnabled = state; }
+    void resetLog() { if (m_logEnabled) doResetLog(); }
+
+    void log(const rcLogCategory category, const char* format, ...) {
+        if (!m_logEnabled || !format) return;
+        char message[2048];
+        va_list args;
+        va_start(args, format);
+        const int length = vsnprintf(message, sizeof(message), format, args);
+        va_end(args);
+        if (length > 0) doLog(category, message, length);
+    }
+
+    void enableTimer(bool state) { m_timerEnabled = state; }
+    void resetTimers() { if (m_timerEnabled) doResetTimers(); }
+    void startTimer(const rcTimerLabel label) { if (m_timerEnabled) doStartTimer(label); }
+    void stopTimer(const rcTimerLabel label) { if (m_timerEnabled) doStopTimer(label); }
+    int getAccumulatedTime(const rcTimerLabel label) const {
+        return m_timerEnabled ? doGetAccumulatedTime(label) : -1;
+    }
+
+protected:
+    virtual void doResetLog() {}
+    virtual void doLog(const rcLogCategory category, const char* message, const int length) {
+        (void)category;
+        (void)message;
+        (void)length;
+    }
+    virtual void doResetTimers() {}
+    virtual void doStartTimer(const rcTimerLabel label) { (void)label; }
+    virtual void doStopTimer(const rcTimerLabel label) { (void)label; }
+    virtual int doGetAccumulatedTime(const rcTimerLabel label) const {
+        (void)label;
+        return -1;
+    }
+
+    bool m_logEnabled;
+    bool m_timerEnabled;
+};
+
+class rcScopedTimer {
+public:
+    rcScopedTimer(rcContext* context, const rcTimerLabel label) : m_context(context), m_label(label) {
+        if (m_context) m_context->startTimer(m_label);
+    }
+    ~rcScopedTimer() {
+        if (m_context) m_context->stopTimer(m_label);
+    }
+
+private:
+    rcScopedTimer(const rcScopedTimer&) = delete;
+    rcScopedTimer& operator=(const rcScopedTimer&) = delete;
+    rcContext* const m_context;
+    const rcTimerLabel m_label;
+};
+
+// Detour allocation hints and hooks.
+enum dtAllocHint {
+    DT_ALLOC_PERM,
+    DT_ALLOC_TEMP
+};
+typedef void* (dtAllocFunc)(size_t size, dtAllocHint hint);
+typedef void (dtFreeFunc)(void* ptr);
+void dtAllocSetCustom(dtAllocFunc* allocFunc, dtFreeFunc* freeFunc);
+void* dtAlloc(size_t size, dtAllocHint hint);
+void dtFree(void* ptr);
+
 // Contour build flags.
-enum class rcBuildContoursFlags {
+enum rcBuildContoursFlags {
 	RC_CONTOUR_TESS_WALL_EDGES = 0x01,	// Tessellate solid (impassable) edges during contour simplification.
 	RC_CONTOUR_TESS_AREA_EDGES = 0x02	// Tessellate edges between areas during contour simplification.
 };
@@ -669,7 +796,7 @@ private:
 // @param numVerts	The number of vertices in the @p verts array.
 // @param 	minBounds	The minimum bounds of the AABB. [(x, y, z)] [Units: wu]
 // @param 	maxBounds	The maximum bounds of the AABB. [(x, y, z)] [Units: wu]
-inline AABB3 rcCalcBounds(const Float3* verts, int numVerts)
+AABB3 rcCalcBounds(const Float3* verts, int numVerts);
 
 // Calculates the grid size based on the bounding box and grid cell size.
 // @ingroup recast
@@ -714,7 +841,7 @@ inline bool rcCreateHeightfield(Moss_RecastHeightfield& hf, int sizeX, int sizeZ
 // @param numTris				The number of triangles.
 // @param 	triAreaIDs			The triangle area ids. [Length: >= @p nt]
 void rcMarkWalkableTriangles(float walkableSlopeAngle, const float* verts, int numVerts, const int* tris, int numTris, uint8_t* triAreaIDs); 
-inline void rcMarkWalkableTriangles(float slope, const Float3* verts, int numVerts, const int* tris, int numTris, uint8_t* areas)
+void rcMarkWalkableTriangles(float slope, const Float3* verts, int numVerts, const int* tris, int numTris, uint8_t* areas);
 // Sets the area id of all triangles with a slope greater than or equal to the specified value to #RC_NULL_AREA.
 // 
 // Only sets the area id's for the un-walkable triangles.  Does not alter the
@@ -830,7 +957,7 @@ bool rcRasterizeTriangles(rcContext* context,
 // 									[Limit: >= 0] [Units: vx]
 // @returns True if the operation completed successfully.
 bool rcRasterizeTriangles(const float* verts, const uint8_t* triAreaIDs, int numTris, Moss_RecastHeightfield& heightfield, int flagMergeThreshold = 1);
-inline bool rcRasterizeTriangle(const Float3& a, const Float3& b, const Float3& c, uint8_t area, Moss_RecastHeightfield& hf, int mergeThr = 1);
+bool rcRasterizeTriangle(const Float3& a, const Float3& b, const Float3& c, uint8_t area, Moss_RecastHeightfield& hf, int mergeThr = 1);
 // Marks non-walkable spans as walkable if their maximum is within @p walkableClimb of the span below them.
 //
 // This removes small obstacles and rasterization artifacts that the agent would be able to walk over
@@ -957,7 +1084,7 @@ bool rcMedianFilterWalkableArea(Moss_RecastCompactHeightfield& compactHeightfiel
 // @param areaId				The area id to apply. [Limit: <= #RC_WALKABLE_AREA]
 // @param[in,out]	compactHeightfield	A populated compact heightfield.
 void rcMarkBoxArea(const float* boxMinBounds, const float* boxMaxBounds, uint8_t areaId, Moss_RecastCompactHeightfield& compactHeightfield);
-inline void rcMarkBoxArea(const AABB3& bounds, uint8_t area, Moss_RecastCompactHeightfield& chf)
+void rcMarkBoxArea(const AABB3& bounds, uint8_t area, Moss_RecastCompactHeightfield& chf);
 // Applies the area id to the all spans within the specified convex polygon. 
 //
 // The value of spacial parameters are in world units.
@@ -1603,7 +1730,7 @@ public:
 
 	inline void calcTileLoc(const Float3& pos, int& tx, int& ty) const
 	{
-		calcTileLoc(pos.Data(), &tx, &ty);
+		calcTileLoc(&pos.x, &tx, &ty);
 	}
 
 	// Gets the tile at the specified grid location.
@@ -1679,7 +1806,9 @@ public:
 	//  @param endPos		The end position of the off-mesh connection. [(x, y, z)]
 	// @return The status flags for the operation.
 	Moss_RecastStatus getOffMeshConnectionPolyEndPoints(Moss_RecastPolyRef prevRef, Moss_RecastPolyRef polyRef, float* startPos, float* endPos) const;
-	inline Moss_RecastStatus getOffMeshConnectionPolyEndPoints(Moss_RecastPolyRef prevRef, Moss_RecastPolyRef polyRef, Float3& startPos, Float3& endPos) const
+	inline Moss_RecastStatus getOffMeshConnectionPolyEndPoints(Moss_RecastPolyRef prevRef, Moss_RecastPolyRef polyRef, Float3& startPos, Float3& endPos) const {
+        return getOffMeshConnectionPolyEndPoints(prevRef, polyRef, &startPos.x, &endPos.x);
+    }
 
 	// Gets the specified off-mesh connection.
 	//  @param	ref		The polygon reference of the off-mesh connection.
@@ -1967,7 +2096,6 @@ bool dtNavMeshHeaderSwapEndian(uint8_t* data, const int dataSize);
 //  @param dataSize	The size of the data array.
 bool dtNavMeshDataSwapEndian(uint8_t* data, const int dataSize);
 
-#endif // DETOURNAVMESHBUILDER_H
 
 
 struct Moss_RecastNode {
@@ -2228,7 +2356,9 @@ public:
 	//  @param pathCount	The number of polygons returned in the @p path array.
 	//  @param maxPath		The maximum number of polygons the @p path array can hold. [Limit: >= 1]
 	Moss_RecastStatus findPath(Moss_RecastPolyRef startRef, Moss_RecastPolyRef endRef, const float* startPos, const float* endPos, const Moss_RecastQueryFilter* filter, Moss_RecastPolyRef* path, int* pathCount, const int maxPath) const;
-	inline Moss_RecastStatus findPath(Moss_RecastPolyRef startRef, Moss_RecastPolyRef endRef,const Float3& startPos, const Float3& endPos,const Moss_RecastQueryFilter* filter,Moss_RecastPolyRef* path, int* pathCount, int maxPath) const
+	inline Moss_RecastStatus findPath(Moss_RecastPolyRef startRef, Moss_RecastPolyRef endRef, const Float3& startPos, const Float3& endPos, const Moss_RecastQueryFilter* filter, Moss_RecastPolyRef* path, int* pathCount, int maxPath) const {
+        return findPath(startRef, endRef, &startPos.x, &endPos.x, filter, path, pathCount, maxPath);
+    }
 
 	// Finds the straight path from the start to the end position within the polygon corridor.
 	//  @param startPos			Path start position. [(x, y, z)]
@@ -2742,6 +2872,20 @@ struct Moss_RecastCrowdAgent3D {
 	float targetReplanTime;				// <Time since the agent's target was replanned.
 };
 
+struct Moss_RecastObstacleAvoidanceSettings {
+	float velBias;
+	float weightDesVel;
+	float weightCurVel;
+	float weightSide;
+	float weightToi;
+	float horizTime;
+	uint8_t gridSize;	// grid
+	uint8_t adaptiveDivs;	// adaptive
+	uint8_t adaptiveRings;	// adaptive
+	uint8_t adaptiveDepth;	// adaptive
+};
+
+
 struct Moss_CrowdAgent3DDebugInfo {
 	int idx;
 	Float3 optStart, optEnd;
@@ -2955,18 +3099,6 @@ struct Moss_RecastTileCacheParams {
 };
 
 
-struct Moss_RecastObstacleAvoidanceSettings {
-	float velBias;
-	float weightDesVel;
-	float weightCurVel;
-	float weightSide;
-	float weightToi;
-	float horizTime;
-	uint8_t gridSize;	// grid
-	uint8_t adaptiveDivs;	// adaptive
-	uint8_t adaptiveRings;	// adaptive
-	uint8_t adaptiveDepth;	// adaptive
-};
 
 class Moss_RecastObstacleAvoidanceDebugData {
 public:
@@ -3054,7 +3186,9 @@ private:
 
 
 
+struct Moss_RecastCompressedTile;
 struct Moss_RecastTileCacheObstacle;
+struct Moss_RecastTileCacheLayerHeader;
 
 struct Moss_RecastTileCacheCompressor {
 	virtual ~Moss_RecastTileCacheCompressor();
@@ -3080,10 +3214,10 @@ public:
 	const Moss_RecastTileCacheParams* getParams() const { return &m_params; }
 	
 	inline int getTileCount() const { return m_params.maxTiles; }
-	inline const Moss_RecastCompressedTile* getTile(const int i) const { return &m_tiles[i]; }
+	const Moss_RecastCompressedTile* getTile(const int i) const;
 	
 	inline int getObstacleCount() const { return m_params.maxObstacles; }
-	inline const Moss_RecastTileCacheObstacle* getObstacle(const int i) const { return &m_obstacles[i]; }
+	const Moss_RecastTileCacheObstacle* getObstacle(const int i) const;
 	
 	const Moss_RecastTileCacheObstacle* getObstacleByRef(Moss_RecastObstacleRef ref);
 	

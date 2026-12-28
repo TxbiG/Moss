@@ -8,6 +8,16 @@
 #endif // MOSS_DEBUG_RENDERER
 
 
+const Moss_RecastCompressedTile* Moss_RecastTileCache::getTile(const int i) const {
+    if (i < 0 || i >= m_params.maxTiles || !m_tiles) return nullptr;
+    return &m_tiles[i];
+}
+
+const Moss_RecastTileCacheObstacle* Moss_RecastTileCache::getObstacle(const int i) const {
+    if (i < 0 || i >= m_params.maxObstacles || !m_obstacles) return nullptr;
+    return &m_obstacles[i];
+}
+
 Moss_RecastTileCache* dtAllocTileCache() {
 	void* mem = dtAlloc(sizeof(Moss_RecastTileCache), DT_ALLOC_PERM);
 	if (!mem) return 0;

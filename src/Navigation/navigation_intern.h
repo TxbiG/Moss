@@ -124,7 +124,7 @@ inline float rcVdistSqr(const Vec2& a, const Vec2& b) {
     return d.LengthSq();
 }
 
-float Cross(const Vec2 &a, const Vec2 &b) { return a.x * b.y - a.y * b.x; }
+inline float Cross(const Vec2& a, const Vec2& b) { return a.GetX() * b.GetY() - a.GetY() * b.GetX(); }
 
 // Distance
 inline float rcVdist(const Vec2& a, const Vec2& b) {
@@ -322,10 +322,32 @@ inline void SwapEndian(float* v)
 
 
 // Provides hint values to the memory allocator on how long the memory is expected to be used.
-enum class rcAllocHint {
+enum rcAllocHint {
 	RC_ALLOC_PERM,		// Memory will persist after a function call.
 	RC_ALLOC_TEMP		// Memory used temporarily within a function.
 };
+
+// Declarations required by rcVectorBase templates below.
+struct rcNewTag {};
+inline void* operator new(size_t, const rcNewTag&, void* p) { return p; }
+inline void operator delete(void*, const rcNewTag&, void*) {}
+
+void* rcAlloc(size_t size, rcAllocHint hint);
+
+typedef void (rcAssertFailFunc)(const char* expression, const char* file, int line);
+rcAssertFailFunc* rcAssertFailGetCustom();
+
+#ifdef RC_DISABLE_ASSERTS
+# define rcAssert(x) do { (void)sizeof(x); } while ((void)(__LINE__ == -1), false)
+#else
+# include <assert.h>
+# define rcAssert(expression) \
+	{ \
+		rcAssertFailFunc* failFunc = rcAssertFailGetCustom(); \
+		if (failFunc == NULL) { assert(expression); } \
+		else if (!(expression)) { (*failFunc)(#expression, __FILE__, __LINE__); } \
+	}
+#endif
 
 // Variable-sized storage type. Mimics the interface of std::vector<T> with some notable differences:
 //  * Uses rcAlloc()/MOSS_FREE() to handle storage.
@@ -595,12 +617,6 @@ public:
 	rcPermVector(const T* begin, const T* end) : Base(begin, end) {}
 };
 
-// An implementation of operator new usable for placement new. The default one is part of STL (which we don't use).
-// rcNewTag is a dummy type used to differentiate our operator from the STL one, in case users import both Recast
-// and STL.
-struct rcNewTag {};
-inline void* operator new(size_t, const rcNewTag&, void* p) { return p; }
-inline void operator delete(void*, const rcNewTag&, void*) {}
 
 
 
@@ -664,32 +680,8 @@ dtAssertFailFunc* dtAssertFailGetCustom();
 #endif
 
 
-// An assertion failure callback function.
-// @param[in]  expression  Asserted expression.
-// @param[in]  file        Filename of the failed assertion.
-// @param[in]  line        Line number of the failed assertion.
-// @see rcAssertFailSetCustom
-typedef void (rcAssertFailFunc)(const char* expression, const char* file, int line);
-
-// Sets the base custom assertion failure callback function to be used by Recast.
-// @param[in]  assertFailFunc  The function to be used in case of failure of #dtAssert
+// Sets the base custom assertion failure callback function used by Recast.
 void rcAssertFailSetCustom(rcAssertFailFunc* assertFailFunc);
-
-// Gets the base custom assertion failure function to be used by Recast.
-rcAssertFailFunc* rcAssertFailGetCustom();
-
-#ifdef RC_DISABLE_ASSERTS
-// From https://web.archive.org/web/20210117002833/http://cnicholson.net/2009/02/stupid-c-tricks-adventures-in-assert/
-#	define rcAssert(x) do { (void)sizeof(x); } while ((void)(__LINE__==-1), false)
-#else
-#	include <assert.h> 
-#	define rcAssert(expression) \
-		{ \
-			rcAssertFailFunc* failFunc = rcAssertFailGetCustom(); \
-			if (failFunc == NULL) { assert(expression); } \
-			else if (!(expression)) { (*failFunc)(#expression, __FILE__, __LINE__); } \
-		}
-#endif // !defined(RC_DISABLE_ASSERTS)
 
 // A memory allocation function.
 // @param[in]    size  The size, in bytes of memory, to allocate.
