@@ -121,8 +121,8 @@
  * #define MOSS_INLINE       inline __attribute__((always_inline))
  * #define MOSS_NOINLINE     __attribute__((noinline))
  * #define MOSS_ALIGN(x)     __attribute__((aligned(x)))
- * #define MOSS_LIKELY(x)    __builtin_expect((x), 1)
- * #define MOSS_UNLIKELY(x)  __builtin_expect((x), 0)
+ * #define MOSS_LIKELY(x)    __builtin_expect(!!(x), 1)
+ * #define MOSS_UNLIKELY(x)  __builtin_expect(!!(x), 0)
  *
  * #define MOSS_API       extern "C" __declspec(dllexport)
  * #define MOSS_API       extern "C" __declspec(dllimport)
@@ -722,8 +722,8 @@
 #define MOSS_ALIGN(x)     __attribute__((aligned(x)))
 
 #if defined(MOSS_COMPILER_GCC) || defined(MOSS_COMPILER_CLANG)
-#define MOSS_LIKELY(x)    __builtin_expect((x), U1)
-#define MOSS_UNLIKELY(x)  __builtin_expect((x), U0)
+#define MOSS_LIKELY(x)    __builtin_expect(!!(x), 1)
+#define MOSS_UNLIKELY(x)  __builtin_expect(!!(x), 0)
 #else
 #define MOSS_LIKELY(x) (x)
 #define MOSS_UNLIKELY(x) (x)
