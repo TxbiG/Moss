@@ -289,6 +289,9 @@
 	#else
 		#define MOSS_CPU_ADDRESS_BITS 32
 	#endif
+
+	#include <emmintrin.h>
+
 	#define MOSS_SIMD_SSE
 	#define MOSS_VECTOR_ALIGNMENT 16
 	#define MOSS_DVECTOR_ALIGNMENT 32
@@ -380,8 +383,10 @@
 	#if (defined(__riscv_flen) && __riscv_flen >= 32) && !defined(MOSS_CROSS_PLATFORM_DETERMINISTIC)
 		#define MOSS_USE_FMADD
 	#endif
-#elif defined(__wasm_simd128__)
-	#define MOSS_PLATFORM_WASM
+#elif defined(__wasm__) || defined(__EMSCRIPTEN__)
+	#ifndef MOSS_PLATFORM_WASM
+		#define MOSS_PLATFORM_WASM 1
+	#endif
 	// WebAssembly CPU architecture
 	#define MOSS_CPU_WASM
 	#if defined(__wasm64__)
@@ -392,6 +397,10 @@
 	#define MOSS_VECTOR_ALIGNMENT 16
 	#define MOSS_DVECTOR_ALIGNMENT 32
 	#ifdef __wasm_simd128__
+		#include <emmintrin.h>
+		#include <tmmintrin.h>
+		#include <smmintrin.h>
+
 		#define MOSS_SIMD_SSE
 		#define MOSS_SIMD_SSE4_1
 		#define MOSS_SIMD_SSE4_2
@@ -775,6 +784,7 @@ MOSS_SUPPRESS_WARNINGS_STD_BEGIN
 #include <thread>
 #include <cstdlib>  // for rand()
 #include <ctime>    // for seeding
+#include <type_traits>
 
 #ifdef MOSS_COMPILER_MSVC
 	#include <malloc.h> // for alloca
@@ -1323,7 +1333,6 @@ enum class Moss_RandomAlgorithm {
     typedef __m256d Moss_Simd256d;
     typedef __m256i Moss_Simd256i;
 #elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
-    #include <emmintrin.h>
     typedef __m128  Moss_Simd128f;
     typedef __m128d Moss_Simd128d;
     typedef __m128i Moss_Simd128i;

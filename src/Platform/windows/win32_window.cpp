@@ -207,7 +207,7 @@ static LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM l
         return 0;
     case WM_DESTROY:
 		PostQuitMessage(0);
-		break;
+		return 0;
     case WM_SIZE: {
         const int width = LOWORD(lParam);
         const int height = HIWORD(lParam);

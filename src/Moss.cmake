@@ -44,11 +44,9 @@ file(GLOB_RECURSE MOSS_SRC_FILES CONFIGURE_DEPENDS
 	#"${MOSS_ROOT}/Physics/*.cpp"
 	"${MOSS_ROOT}/Skeleton/Skeleton.cpp"
 	"${MOSS_ROOT}/Geomatry/*.cpp"
-	"${MOSS_ROOT}/GUI/*.cpp"
 	"${MOSS_ROOT}/Resources/*.cpp"
 	"${MOSS_ROOT}/TriangleSplitter/*.cpp"
 	"${MOSS_ROOT}/Navigation/*.cpp"
-	"${MOSS_ROOT}/Network/*.cpp"
 )
 
 # OpenXR is a native platform/runtime integration.
@@ -66,6 +64,15 @@ if(NOT EMSCRIPTEN)
 		"${MOSS_ROOT}/Renderer/GL/PipelineStateGL.h"
 		"${MOSS_ROOT}/Renderer/GL/PipelineStateGL.cpp"
 	)
+	
+	
+	file(GLOB_RECURSE MOSS_RENDER_FILES CONFIGURE_DEPENDS
+		"${MOSS_ROOT}/Network/*.cpp"
+		"${MOSS_ROOT}/GUI/*.cpp"
+	)
+
+	list(APPEND MOSS_SRC_FILES ${MOSS_RENDER_FILES})
+
 endif()
 # Platform-specific sources
 if(WIN32)
@@ -75,9 +82,7 @@ if(WIN32)
 		"${MOSS_ROOT}/Audio/windows/*.h"
 		"${MOSS_ROOT}/Audio/windows/*.cpp"
 	)
-	list(APPEND MOSS_SRC_FILES
-		${MOSS_PLATFORM_FILES}
-	)
+	list(APPEND MOSS_SRC_FILES ${MOSS_PLATFORM_FILES})
 elseif(EMSCRIPTEN)
 	# Browser-specific platform/audio implementation lives in MossJS.
     # Moss itself only builds its platform-independent/core code here.
