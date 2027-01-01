@@ -7,7 +7,7 @@
 
 #include "navigation_intern.h"
 #ifndef MOSS_DEBUG_RENDERER
-	#include <Moss/Moss_Renderer.h>
+	#include <Moss/Moss_Graphics.h>
 #endif // MOSS_DEBUG_RENDERER
 
 static const int _MAX_ITERS_PER_UPDATE = 100;

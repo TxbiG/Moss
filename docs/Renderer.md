@@ -1,6 +1,6 @@
 # Renderer
 ## Overview
-The Moss renderer is the higher-level drawing layer built on top of `Moss_GPU.h`. New renderer APIs use C-like descriptors, opaque handles, explicit create/destroy calls, and backend-independent draw descriptions.
+The Moss renderer is the higher-level drawing layer built on top of `Moss_Graphics.h`. New renderer APIs use C-like descriptors, opaque handles, explicit create/destroy calls, and backend-independent draw descriptions.
 The Moss Renderer supports a wide range of graphics APIs such as ```OpenGL```, ```Vulkan```, ```Metal```, and ```DirectX12```. The Renderer is written in a C like style but is completely made in C++.
 
 Renderer supports ```Windows```, ```Linux```, ```MacOS```, ```FreeBSD```, ```IOS``` and ```Android```.
@@ -319,7 +319,7 @@ Moss_RendererDrawDebugList(renderer, list);
 Use `Moss_CameraCreate2D` for orthographic 2D camera data, `Moss_CameraCreate3D` for perspective scene cameras, and `Moss_CameraCreateEditor` for editor-style movement settings.
 
 ## Shaders And GPU Resources
-Shader modules, GPU buffers, textures, samplers, resource sets, barriers, and command buffers live in `Moss_GPU.h`. Renderer objects should reference those resources rather than owning backend-specific objects directly.
+Shader modules, GPU buffers, textures, samplers, resource sets, barriers, and command buffers live in `Moss_Graphics.h`. Renderer objects should reference those resources rather than owning backend-specific objects directly.
 
 ## Post-Processing And Shadows
 Framebuffer, post-processing, and shadow-map APIs are present at the renderer layer. Backend render pass and shadow implementation details are still being filled in per graphics backend.

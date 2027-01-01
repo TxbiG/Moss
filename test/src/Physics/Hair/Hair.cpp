@@ -11,7 +11,7 @@
 	#include <Moss/Renderer/DebugRenderer.h>
 #endif
 
-#include <Moss/Moss_GPU.h>
+#include <Moss/Moss_Graphics.h>
 
 MOSS_NAMESPACE_BEGIN
 

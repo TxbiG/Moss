@@ -8,7 +8,7 @@
 #include <Moss/Moss.h>
 #include <Moss/Moss_Platform.h> // Successful dont touch
 #include <Moss/Moss_Audio.h> // Successful dont touch
-#include <Moss/Moss_Renderer.h> // Successful dont touch
+#include <Moss/Moss_Graphics.h> // Successful dont touch
 //#include <Moss/Moss_GUI.h> // Successful dont touch (Still needs more testing)
 #include <stdio.h>
 

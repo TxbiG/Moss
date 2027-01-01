@@ -29,8 +29,8 @@
 
 ## Public API Header Map
 - `include/Moss/Moss_Platform.h`
-- `include/Moss/Moss_GPU.h`
-- `include/Moss/Moss_Renderer.h`
+- `include/Moss/Moss_Graphics.h`
+- `include/Moss/Moss_Graphics.h`
 - `include/Moss/Moss_Audio.h`
 - `include/Moss/Moss_GUI.h`
 - `include/Moss/Moss_Physics.h`

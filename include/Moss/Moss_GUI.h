@@ -29,7 +29,7 @@
 #ifndef MOSS_GUI_H
 #define MOSS_GUI_H
 
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
 #include <Moss/Variants/Vector/Int2.h>
 #include <Moss/Variants/Vector/Int3.h>
 #include <Moss/Variants/Vector/Int4.h>

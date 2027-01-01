@@ -69,7 +69,7 @@ Moss_RendererDrawDebugList(renderer, debug_list);
 Moss_RendererEndFrame(renderer);
 ```
 
-Create the debug list once and reuse it. Clear and refill it each frame rather than allocating a new list every tick. The descriptor fields and function names are taken from the current `Moss_Renderer.h`.
+Create the debug list once and reuse it. Clear and refill it each frame rather than allocating a new list every tick. The descriptor fields and function names are taken from the current `Moss_Graphics.h`.
 
 ## 4. Clean up in reverse ownership order
 

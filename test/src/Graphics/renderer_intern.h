@@ -1,8 +1,8 @@
 #ifndef MOSS_RENDERER_INTERNAL_H
 #define MOSS_RENDERER_INTERNAL_H
 
-#include <Moss/Moss_GPU.h>
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
+#include <Moss/Moss_Graphics.h>
 
 // A small number of frame slots keeps swapchain image views and framebuffers
 // alive until the GPU has completed the work which referenced them.
@@ -16,7 +16,7 @@ struct Moss_RendererFrameResources {
 };
 
 // The public Moss_Renderer handle is backend-independent. Backend headers must
-// not define this type or any opaque GPU handle declared by Moss_GPU.h. Each
+// not define this type or any opaque GPU handle declared by Moss_Graphics.h. Each
 // native driver owns its API objects through the GPU handle's private
 // `backend_data` pointer; renderer state only refers to the common GPU API.
 /*

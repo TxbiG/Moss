@@ -93,7 +93,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <Moss/Moss_stdinc.h>
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
 //#include <Moss/Moss_Physics.h>
 
 class Moss_RecastNavMesh;

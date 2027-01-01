@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 #include <Moss/Physics/Hair/Hair.h>
-#include <Moss/Moss_GPU.h>
+#include <Moss/Moss_Graphics.h>
 
 MOSS_NAMESPACE_BEGIN
 

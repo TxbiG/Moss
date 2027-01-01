@@ -107,7 +107,7 @@
 #define MOSS_XR_H
 
 #include <Moss/Moss_stdinc.h>
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
 
 /* 
 Swapchains & renderer

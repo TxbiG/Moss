@@ -9,8 +9,8 @@
 | [`Moss.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss.h) | Framework umbrella; includes standard types and main subsystem headers. |
 | [`Moss_stdinc.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_stdinc.h) | Platform/compiler abstraction and common macros/types. |
 | [`Moss_Platform.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Platform.h) | Platform, window, input, system, storage and filesystem APIs. |
-| [`Moss_GPU.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_GPU.h) | Backend-neutral GPU API. |
-| [`Moss_Renderer.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Renderer.h) | High-level renderer and render resources. |
+| [`Moss_Graphics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h) | Backend-neutral GPU API. |
+| [`Moss_Graphics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h) | High-level renderer and render resources. |
 | [`Moss_Audio.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Audio.h) | Audio sources, streams, effects, listeners and capture. |
 | [`Moss_GUI.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_GUI.h) | GUI context, windows and widgets. |
 | [`Moss_Physics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Physics.h) | Physics-facing declarations and utilities. |
@@ -24,8 +24,8 @@
 |---|---|---:|
 | [`Moss_stdinc.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_stdinc.h) | Compiler/platform macros, type aliases, logging, assertions and common support. | 34 |
 | [`Moss_Platform.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Platform.h) | Window and monitor control, input, gamepads, touch, haptics, cameras, paths, storage and dialogs. | 181 |
-| [`Moss_GPU.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_GPU.h) | GPU device, buffers, textures, samplers, shaders, pipelines, command buffers, swapchain and synchronization. | 241 |
-| [`Moss_Renderer.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Renderer.h) | Renderer lifecycle, materials, resource sets, framebuffers, mesh/model/font/sprite and debug draw. | 195 |
+| [`Moss_Graphics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h) | GPU device, buffers, textures, samplers, shaders, pipelines, command buffers, swapchain and synchronization. | 241 |
+| [`Moss_Graphics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h) | Renderer lifecycle, materials, resource sets, framebuffers, mesh/model/font/sprite and debug draw. | 195 |
 | [`Moss_Audio.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Audio.h) | Audio subsystem, source loading, effects, channels, streams, listeners, ray acoustics and microphones. | 113 |
 | [`Moss_GUI.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_GUI.h) | GUI context, window/container lifecycle, widgets, sliders, drag controls and text/scalar input. | 73 |
 | [`Moss_Physics.h`](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Physics.h) | Layer/filter setup, collision dispatch, contact manifold access, skeleton and triangle helpers. | 39 |
@@ -476,9 +476,9 @@ MOSS_API int Moss_AudioMicrophoneGetChannels(Moss_Microphone* microphone);
 MOSS_API void Moss_AudioStreamSetCallback(AudioStream* stream, AudioStreamCallback callback, void* userData);
 ```
 
-### `Moss_GPU.h`
+### `Moss_Graphics.h`
 
-[Open source header](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_GPU.h)
+[Open source header](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h)
 
 ```cpp
 MOSS_API Moss_GPUCommandBuffer* Moss_AcquireGPUCommandBuffer(Moss_GPUDevice* device);
@@ -1191,9 +1191,9 @@ MOSS_API void* Moss_Metal_GetLayer(Moss_MetalView view);
 MOSS_API void Moss_Metal_Resize(Moss_MetalView handle, uint32_t width, uint32_t height);
 ```
 
-### `Moss_Renderer.h`
+### `Moss_Graphics.h`
 
-[Open source header](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Renderer.h)
+[Open source header](https://github.com/TxbiG/Moss/blob/main/include/Moss/Moss_Graphics.h)
 
 ```cpp
 MOSS_API Moss_Material* Moss_RendererCreateMaterial(Moss_Renderer* renderer, const Moss_MaterialDesc* desc);

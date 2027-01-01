@@ -336,7 +336,7 @@ GLenum MossGL_PipelineGetTopology(const Moss_PipelineState* p) { return p ? p->t
 // ---------------------------------------------------------------------------
 
 // ---- Moss_PipelineDesc adapter ---------------------------------------------
-// Moss_PipelineDesc lives in Moss_GPU.h, which was not available when this was
+// Moss_PipelineDesc lives in Moss_Graphics.h, which was not available when this was
 // written. The member and enum names below are ASSUMED (they follow the old
 // PipelineState constructor). This function is the only place that touches
 // them; adjust it to the real descriptor.

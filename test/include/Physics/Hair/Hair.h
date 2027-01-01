@@ -14,7 +14,7 @@
 #include <Moss/Geometry/Triangle.h>
 #include <Moss/Resources/ObjectStream/SerializableObject.h>
 
-#include <Moss/Moss_GPU.h>
+#include <Moss/Moss_Graphics.h>
 
 MOSS_SUPPRESS_WARNINGS_BEGIN
 

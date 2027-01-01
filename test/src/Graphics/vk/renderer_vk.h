@@ -3,7 +3,7 @@
 
 #include <vulkan/vulkan.h>
 #include "../renderer_intern.h"
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
 
 inline static const uint32_t cFrameCount = 2;
 

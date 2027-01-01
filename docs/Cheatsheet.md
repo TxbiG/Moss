@@ -16,7 +16,7 @@ For smaller translation units, include only what you need:
 
 ```cpp
 #include <Moss/Moss_Platform.h>
-#include <Moss/Moss_Renderer.h>
+#include <Moss/Moss_Graphics.h>
 #include <Moss/Variants/Vector/Vec2.h>
 ```
 
@@ -28,8 +28,8 @@ Use the include root that contains the `Moss/` directory, and link the Moss targ
 |---|---|---|
 | Common types and macros | `Moss/Moss_stdinc.h` | Platform/compiler detection, fixed-width aliases, export/calling-convention macros, assertions and logging macros. |
 | Platform | `Moss/Moss_Platform.h` | Windows, monitors, input, gamepads, touch/pen, haptics, cameras, filesystem, storage, and file dialogs. |
-| GPU | `Moss/Moss_GPU.h` | GPU devices, buffers, textures, shaders, pipelines, command buffers, barriers, swapchains, fences, semaphores, and caches. |
-| Renderer | `Moss/Moss_Renderer.h` | Renderer lifecycle, materials, pipelines, frame lifecycle, meshes/models, fonts, sprites, cameras, debug drawing and post-processing. |
+| GPU | `Moss/Moss_Graphics.h` | GPU devices, buffers, textures, shaders, pipelines, command buffers, barriers, swapchains, fences, semaphores, and caches. |
+| Renderer | `Moss/Moss_Graphics.h` | Renderer lifecycle, materials, pipelines, frame lifecycle, meshes/models, fonts, sprites, cameras, debug drawing and post-processing. |
 | Audio | `Moss/Moss_Audio.h` | Audio subsystem, source loading, channels, effects, streams, spatial listeners, ray-based acoustics and microphone capture. |
 | GUI | `Moss/Moss_GUI.h` | Contexts, windows, child windows, containers, drawing widgets, buttons, sliders and text/scalar inputs. |
 | Physics | `Moss/Moss_Physics.h` | Physics-facing type declarations, collision layer/filter helpers, contact queries, collision dispatch and geometry helpers. |
@@ -74,7 +74,7 @@ Vec2 to(240.0f, 120.0f);
 Moss_RendererDrawLine2D(renderer, &from, &to, Color(0.2f, 0.8f, 1.0f, 1.0f), 2.0f);
 ```
 
-The signatures above are present in `Moss_Renderer.h`; renderer usage is not presented as a compile-verified sample until the header dependency issues noted in the API Reference are resolved. Other renderer entry points include `Moss_RendererDrawMesh`, `Moss_RendererDrawModel`, `Moss_RendererDrawText`, `Moss_RendererDrawSprite`, `Moss_RendererDrawSpriteBatch`, `Moss_RendererDrawDebugList`, `Moss_RendererSetCamera`, and shadow-map operations. The full signatures are indexed by header in the API Reference.
+The signatures above are present in `Moss_Graphics.h`; renderer usage is not presented as a compile-verified sample until the header dependency issues noted in the API Reference are resolved. Other renderer entry points include `Moss_RendererDrawMesh`, `Moss_RendererDrawModel`, `Moss_RendererDrawText`, `Moss_RendererDrawSprite`, `Moss_RendererDrawSpriteBatch`, `Moss_RendererDrawDebugList`, `Moss_RendererSetCamera`, and shadow-map operations. The full signatures are indexed by header in the API Reference.
 
 ## 4. Common API entry points
 
